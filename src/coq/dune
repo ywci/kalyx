@@ -1,0 +1,71 @@
+(include_subdirs qualified)
+
+(coq.theory
+ (name Kalyx)
+ (theories Koika Ltac2)
+ (modules
+  KalyxCalyxAst
+  KalyxSource
+  KalyxDesugar
+  KalyxCore
+  KalyxWellFormed
+  KalyxSemantics
+  GeneralProof
+  KalyxSemanticCorrectness
+  DesignCorrectness
+  Consistency
+  Registry
+  SemanticProof
+  designs.counter
+  designs.alu
+  designs.subdemo
+  designs.anddemo
+  designs.ordemo
+  designs.xordemo
+  designs.nesteddemo
+  designs.tworeg
+  designs.toggle
+  designs.invert
+  designs.fromkoika
+  designs.seqdemo
+  designs.assigndemo
+  designs.dsladd
+  designs.dslseq
+  designs.dslif
+  designs.dslfail
+  designs.dsllet))
+
+(rule
+ (targets kalyx_exec.ml kalyx_exec.mli Extraction.vo)
+ (deps
+  (:prelude Extraction.v)
+  KalyxCalyxAst.vo
+  KalyxSource.vo
+  KalyxCore.vo
+  KalyxSemantics.vo
+  Consistency.vo
+  Registry.vo
+  designs/counter.vo
+  designs/alu.vo
+  designs/subdemo.vo
+  designs/anddemo.vo
+  designs/ordemo.vo
+  designs/xordemo.vo
+  designs/nesteddemo.vo
+  designs/tworeg.vo
+  designs/toggle.vo
+  designs/invert.vo
+  designs/fromkoika.vo
+  designs/seqdemo.vo
+  designs/assigndemo.vo
+  designs/dsladd.vo
+  designs/dslseq.vo
+  designs/dslif.vo)
+ (action
+  (run %{bin:coqc} -Q . Kalyx %{prelude})))
+
+(library
+ (name kalyx_extracted)
+ (wrapped false)
+ (modules kalyx_exec)
+ (flags (:standard -w -20-26-27-32-33-34-39 -alert -deprecated)))

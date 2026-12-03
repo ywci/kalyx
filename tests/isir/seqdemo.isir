@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: seqdemo
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: seqdemo
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: seqdemo_rule
+      condition: "true"
+      action:
+        - (write seqdemo 2)
+  properties:
+    - name: seqdemo_last_write
+      kind: transition
+      expression:
+        kind: transition
+        rule: seqdemo_rule
+        operand: (eq (read seqdemo) 2)
+  proof_obligations:
+    - property: seqdemo_last_write
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: seqdemo_last_write
+      engine: model_checking

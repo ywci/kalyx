@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: assigndemo
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: assigndemo
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: assigndemo_rule
+      condition: "true"
+      action:
+        - (write assigndemo 7)
+  properties:
+    - name: assigndemo_constant
+      kind: transition
+      expression:
+        kind: transition
+        rule: assigndemo_rule
+        operand: (eq (read assigndemo) 7)
+  proof_obligations:
+    - property: assigndemo_constant
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: assigndemo_constant
+      engine: model_checking

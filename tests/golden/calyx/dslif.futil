@@ -1,0 +1,24 @@
+import "primitives/core.futil";
+component dslif<"toplevel"=1>() -> () {
+  cells {
+    r = std_reg(32);
+    eq = std_eq(32);
+  }
+  wires {
+    eq.left = r.out;
+    eq.right = 32'd0;
+    group updatet {
+      r.in = 32'd1;
+      r.write_en = 1'd1;
+      updatet[done] = r.done;
+    }
+    group updatef {
+      r.in = 32'd2;
+      r.write_en = 1'd1;
+      updatef[done] = r.done;
+    }
+  }
+  control {
+    if eq.out { seq { updatet; } } else { seq { updatef; } }
+  }
+}

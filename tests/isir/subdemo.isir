@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: subdemo
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: subdemo
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: subdemo_rule
+      condition: "true"
+      action:
+        - (write subdemo (sub (read subdemo) 2))
+  properties:
+    - name: subdemo_spec
+      kind: transition
+      expression:
+        kind: transition
+        rule: subdemo_rule
+        operand: (eq (read subdemo) (sub (prev subdemo) 2))
+  proof_obligations:
+    - property: subdemo_spec
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: subdemo_spec
+      engine: model_checking

@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: dsladd
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: dsladd
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: dsladd_rule
+      condition: "true"
+      action:
+        - (write dsladd (add (read dsladd) 7))
+  properties:
+    - name: dsladd_adds_seven
+      kind: transition
+      expression:
+        kind: transition
+        rule: dsladd_rule
+        operand: (eq (read dsladd) (add (prev dsladd) 7))
+  proof_obligations:
+    - property: dsladd_adds_seven
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: dsladd_adds_seven
+      engine: model_checking

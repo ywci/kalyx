@@ -1,0 +1,16 @@
+import "primitives/core.futil";
+component fromkoika<"toplevel"=1>() -> () {
+  cells {
+    r = std_reg(32);
+  }
+  wires {
+    group update {
+      r.in = 32'd42;
+      r.write_en = 1'd1;
+      update[done] = r.done;
+    }
+  }
+  control {
+    seq { update; }
+  }
+}

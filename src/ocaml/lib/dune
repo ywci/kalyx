@@ -1,0 +1,4 @@
+(library
+ (name kalyx)
+ (wrapped false)
+ (libraries kalyx_extracted))

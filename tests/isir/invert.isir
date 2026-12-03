@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: invert
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: invert
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: invert_rule
+      condition: "true"
+      action:
+        - (write invert (sub 4294967295 (read invert)))
+  properties:
+    - name: invert_complements
+      kind: transition
+      expression:
+        kind: transition
+        rule: invert_rule
+        operand: (eq (read invert) (sub 4294967295 (prev invert)))
+  proof_obligations:
+    - property: invert_complements
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: invert_complements
+      engine: model_checking

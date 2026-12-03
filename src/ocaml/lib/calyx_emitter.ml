@@ -1,0 +1,49 @@
+(* Calyx pretty-printer (UNVERIFIED). Renders a calyx_component to .futil. *)
+open Kalyx_exec
+
+let string_of_rhs = function
+  | Calyx_Sig s -> s
+  | Calyx_Const (w, v) -> string_of_int w ^ "'d" ^ string_of_int v
+
+let string_of_conn = function
+  | Calyx_Conn (lhs, rhs) -> "      " ^ lhs ^ " = " ^ string_of_rhs rhs ^ ";"
+
+let string_of_wire = function
+  | Calyx_Conn (lhs, rhs) -> "    " ^ lhs ^ " = " ^ string_of_rhs rhs ^ ";"
+
+let string_of_cell = function
+  | Calyx_Cell (name, prim, width) ->
+      "    " ^ name ^ " = " ^ prim ^ "(" ^ string_of_int width ^ ");"
+
+let string_of_group = function
+  | Calyx_Group (name, conns) ->
+      "    group " ^ name ^ " {\n"
+      ^ String.concat "\n" (List.map string_of_conn conns)
+      ^ "\n    }"
+  | Calyx_CombGroup (name, conns) ->
+      "    comb group " ^ name ^ " {\n"
+      ^ String.concat "\n" (List.map string_of_conn conns)
+      ^ "\n    }"
+
+let rec string_of_control = function
+  | Calyx_Seq steps ->
+      "seq { " ^ String.concat " " (List.map string_of_control steps) ^ " }"
+  | Calyx_Enable g -> g ^ ";"
+  | Calyx_If (cond, tb, fb) ->
+      "if " ^ string_of_rhs cond ^ " { " ^ string_of_control tb ^ " } else { " ^ string_of_control fb ^ " }"
+
+let string_of_component (Calyx_Component (name, cells, wires, groups, control)) =
+  "import \"primitives/core.futil\";\n"
+  ^ "component " ^ name ^ "<\"toplevel\"=1>() -> () {\n"
+  ^ "  cells {\n"
+  ^ String.concat "\n" (List.map string_of_cell cells)
+  ^ "\n  }\n"
+  ^ "  wires {\n"
+  ^ String.concat "\n" (List.map string_of_wire wires)
+  ^ (if wires = [] || groups = [] then "" else "\n")
+  ^ String.concat "\n" (List.map string_of_group groups)
+  ^ "\n  }\n"
+  ^ "  control {\n"
+  ^ "    " ^ string_of_control control ^ "\n"
+  ^ "  }\n"
+  ^ "}"

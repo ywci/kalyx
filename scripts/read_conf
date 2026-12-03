@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Emit conf/kalyx.toml as shell-safe variable assignments for install.sh/run.sh.
+
+Supports only the flat TOML subset used by conf/kalyx.toml: full-line
+comments, [section] headers, and `key = "string"` pairs (inline comments are
+also stripped). Keys are emitted as KALYX_<SECTION>_<KEY> (uppercased).
+
+    $ eval "$(scripts/read_conf)"
+    $ echo "$KALYX_LOGIC_PREFIX"
+"""
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# KALYX_CONF overrides the conf path (used by scripts/test_read_conf.sh).
+CONF = os.environ.get("KALYX_CONF") or os.path.join(ROOT, "conf", "kalyx.toml")
+
+
+def shell_quote(value):
+    return "'" + value.replace("'", "'\\''") + "'"
+
+
+def parse(path):
+    section = ""
+    values = {}
+    with open(path, encoding="utf-8") as f:
+        for lineno, raw in enumerate(f, 1):
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+
+            m = re.match(r"^\[([A-Za-z0-9_.-]+)\]$", line)
+            if m:
+                section = m.group(1)
+                continue
+
+            m = re.match(r"^([A-Za-z0-9_-]+)\s*=\s*(.*?)\s*$", line)
+            if not m:
+                sys.stderr.write(
+                    "read_conf: %s:%d: unsupported line: %s\n" % (CONF, lineno, raw.rstrip())
+                )
+                sys.exit(1)
+
+            key, value = m.group(1), m.group(2)
+            # strip a trailing inline comment (whitespace + '#')
+            value = re.sub(r"\s+#.*$", "", value).rstrip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+                value = value[1:-1]
+
+            full_key = (section + "." + key) if section else key
+            values[full_key] = value
+    return values
+
+
+def main():
+    for full_key, value in parse(CONF).items():
+        var = "KALYX_" + re.sub(r"[^A-Za-z0-9_]", "_", full_key).upper()
+        print("%s=%s" % (var, shell_quote(value)))
+
+
+if __name__ == "__main__":
+    main()

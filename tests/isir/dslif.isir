@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: dslif
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: dslif
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: dslif_rule
+      condition: "true"
+      action:
+        - (write dslif (ite (eq (read dslif) 0) 1 2))
+  properties:
+    - name: dslif_branches
+      kind: transition
+      expression:
+        kind: transition
+        rule: dslif_rule
+        operand: (eq (read dslif) (ite (eq (prev dslif) 0) 1 2))
+  proof_obligations:
+    - property: dslif_branches
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: dslif_branches
+      engine: model_checking

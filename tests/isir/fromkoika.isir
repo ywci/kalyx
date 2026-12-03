@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: fromkoika
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: fromkoika
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: fromkoika_rule
+      condition: "true"
+      action:
+        - (write fromkoika 42)
+  properties:
+    - name: fromkoika_constant
+      kind: transition
+      expression:
+        kind: transition
+        rule: fromkoika_rule
+        operand: (eq (read fromkoika) 42)
+  proof_obligations:
+    - property: fromkoika_constant
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: fromkoika_constant
+      engine: model_checking

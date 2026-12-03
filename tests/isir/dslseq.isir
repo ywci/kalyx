@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: dslseq
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: dslseq
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: dslseq_rule
+      condition: "true"
+      action:
+        - (write dslseq 2)
+  properties:
+    - name: dslseq_last_write
+      kind: transition
+      expression:
+        kind: transition
+        rule: dslseq_rule
+        operand: (eq (read dslseq) 2)
+  proof_obligations:
+    - property: dslseq_last_write
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: dslseq_last_write
+      engine: model_checking

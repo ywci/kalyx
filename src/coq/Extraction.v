@@ -1,0 +1,34 @@
+From Kalyx Require Import KalyxCore KalyxCalyxAst KalyxSemantics Registry.
+From Kalyx Require Import designs.counter designs.alu designs.subdemo
+  designs.anddemo designs.ordemo designs.xordemo designs.nesteddemo
+  designs.tworeg designs.toggle designs.invert designs.fromkoika
+  designs.seqdemo designs.assigndemo designs.dsladd designs.dslseq
+  designs.dslif.
+From Coq Require Import Lists.List PeanoNat.
+From Coq Require Extraction.
+From Coq.extraction Require Import ExtrOcamlBasic ExtrOcamlNativeString ExtrOcamlNatInt.
+Extraction Language OCaml.
+
+(* Coq's `Nat.modulo` (via `Nat.divmod`) extracts to an O(dividend) recursion,
+   which stack-overflows for 32-bit wrap-around values.  Map it to native `rem`. *)
+Extract Constant Nat.modulo =>
+  "(fun x y -> if y = 0 then 0 else Stdlib.Int.rem x y)".
+
+(* `Nat.pow` extracts to repeated `Nat.mul`, so `Nat.pow 2 32` recurses ~2^31
+   times.  Map it to fast repeated squaring. *)
+Extract Constant Nat.pow =>
+  "(fun n m -> let rec go acc b = function 0 -> acc | e -> go (if e mod 2 = 1 then acc * b else acc) (b * b) (e / 2) in go 1 n m)".
+
+(* `Nat.land/lor/lxor` extract to `bitwise` over the *value*, so a 32-bit
+   operand recurses ~2^32 times.  Map them to OCaml's native bitwise ops. *)
+Extract Constant Nat.land => "(land)".
+Extract Constant Nat.lor => "(lor)".
+Extract Constant Nat.lxor => "(lxor)".
+
+(* The raw designs, so the OCaml unit test can run the behavioral cross-check
+   `semantic_check d r` (source step vs emitted-Calxy step) per design, and
+   `design_next d` (one step from `k_init`, exercising the initial state). *)
+Definition design_list : list k_design :=
+  cons counter (cons alu (cons subdemo (cons anddemo (cons ordemo (cons xordemo (cons nesteddemo (cons tworeg (cons toggle (cons invert (cons fromkoika (cons seqdemo (cons assigndemo (cons dsladd (cons dslseq (cons dslif ((nil))))))))))))))))).
+
+Extraction "kalyx_exec.ml" kalyx_registry semantic_check design_list design_next.

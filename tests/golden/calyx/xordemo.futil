@@ -1,0 +1,19 @@
+import "primitives/core.futil";
+component xordemo<"toplevel"=1>() -> () {
+  cells {
+    r = std_reg(32);
+    xor0 = std_xor(32);
+  }
+  wires {
+    xor0.left = r.out;
+    xor0.right = 32'd1;
+    group update {
+      r.in = xor0.out;
+      r.write_en = 1'd1;
+      update[done] = r.done;
+    }
+  }
+  control {
+    seq { update; }
+  }
+}

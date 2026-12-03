@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: toggle
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: toggle
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: toggle_rule
+      condition: "true"
+      action:
+        - (write toggle (ite (not (eq (read toggle) 0)) 0 1))
+  properties:
+    - name: toggle_alternates
+      kind: transition
+      expression:
+        kind: transition
+        rule: toggle_rule
+        operand: (eq (read toggle) (ite (not (eq (prev toggle) 0)) 0 1))
+  proof_obligations:
+    - property: toggle_alternates
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: toggle_alternates
+      engine: model_checking

@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: anddemo
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: anddemo
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: anddemo_rule
+      condition: "true"
+      action:
+        - (write anddemo (and (read anddemo) 1))
+  properties:
+    - name: anddemo_spec
+      kind: transition
+      expression:
+        kind: transition
+        rule: anddemo_rule
+        operand: (eq (read anddemo) (and (prev anddemo) 1))
+  proof_obligations:
+    - property: anddemo_spec
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: anddemo_spec
+      engine: model_checking

@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: ordemo
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: ordemo
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: ordemo_rule
+      condition: "true"
+      action:
+        - (write ordemo (or (read ordemo) 1))
+  properties:
+    - name: ordemo_spec
+      kind: transition
+      expression:
+        kind: transition
+        rule: ordemo_rule
+        operand: (eq (read ordemo) (or (prev ordemo) 1))
+  proof_obligations:
+    - property: ordemo_spec
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: ordemo_spec
+      engine: model_checking

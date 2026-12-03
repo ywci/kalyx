@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: xordemo
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: xordemo
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: xordemo_rule
+      condition: "true"
+      action:
+        - (write xordemo (xor (read xordemo) 1))
+  properties:
+    - name: xordemo_spec
+      kind: transition
+      expression:
+        kind: transition
+        rule: xordemo_rule
+        operand: (eq (read xordemo) (xor (prev xordemo) 1))
+  proof_obligations:
+    - property: xordemo_spec
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: xordemo_spec
+      engine: model_checking

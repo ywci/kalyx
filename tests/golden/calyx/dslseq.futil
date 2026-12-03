@@ -1,0 +1,21 @@
+import "primitives/core.futil";
+component dslseq<"toplevel"=1>() -> () {
+  cells {
+    r = std_reg(32);
+  }
+  wires {
+    group updatea {
+      r.in = 32'd1;
+      r.write_en = 1'd1;
+      updatea[done] = r.done;
+    }
+    group updateb {
+      r.in = 32'd2;
+      r.write_en = 1'd1;
+      updateb[done] = r.done;
+    }
+  }
+  control {
+    seq { updatea; updateb; }
+  }
+}

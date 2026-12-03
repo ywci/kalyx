@@ -1,0 +1,52 @@
+isir_version: "0.1"
+module:
+  name: tworeg
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: ra
+      kind: register
+      type: "bits<32>"
+      initial: 0
+    - name: rb
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: tworeg_rule
+      condition: "true"
+      action:
+        - (write ra (add (read rb) 1))
+        - (write rb (add (read rb) 2))
+  properties:
+    - name: tworeg_ra
+      kind: transition
+      expression:
+        kind: transition
+        rule: tworeg_rule
+        operand: (eq (read ra) (add (prev rb) 1))
+    - name: tworeg_rb
+      kind: transition
+      expression:
+        kind: transition
+        rule: tworeg_rule
+        operand: (eq (read rb) (add (prev rb) 2))
+  proof_obligations:
+    - property: tworeg_ra
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: tworeg_rb
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: tworeg_ra
+      engine: model_checking
+    - property: tworeg_rb
+      engine: model_checking

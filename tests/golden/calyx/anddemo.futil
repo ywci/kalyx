@@ -1,0 +1,19 @@
+import "primitives/core.futil";
+component anddemo<"toplevel"=1>() -> () {
+  cells {
+    r = std_reg(32);
+    and0 = std_and(32);
+  }
+  wires {
+    and0.left = r.out;
+    and0.right = 32'd1;
+    group update {
+      r.in = and0.out;
+      r.write_en = 1'd1;
+      update[done] = r.done;
+    }
+  }
+  control {
+    seq { update; }
+  }
+}

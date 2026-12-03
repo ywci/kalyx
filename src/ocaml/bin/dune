@@ -1,0 +1,3 @@
+(executable
+ (name kalyx_main)
+ (libraries kalyx))

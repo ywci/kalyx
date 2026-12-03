@@ -1,0 +1,23 @@
+[toolchain]
+coq = "8.18.0"
+ocaml = "4.14.2"
+dune = "3.19.0"
+opam = ">= 2.0"
+
+[mirror]
+github_prefix = "https://gh-proxy.com/"
+pypi_index = "https://pypi.tuna.tsinghua.edu.cn/simple"
+
+[python]
+uv_version = "3.12"
+
+[third_party]
+koika_repo = "https://github.com/mit-plv/koika"
+koika_commit = ""
+calyx_repo = "https://github.com/calyxir/calyx"
+calyx_version = ""
+interscope_repo = "https://github.com/ywci/interscope"
+interscope_commit = ""
+
+[logic]
+prefix = "Kalyx"

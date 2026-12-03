@@ -1,0 +1,19 @@
+import "primitives/core.futil";
+component dsladd<"toplevel"=1>() -> () {
+  cells {
+    r = std_reg(32);
+    add = std_add(32);
+  }
+  wires {
+    add.left = r.out;
+    add.right = 32'd7;
+    group update {
+      r.in = add.out;
+      r.write_en = 1'd1;
+      update[done] = r.done;
+    }
+  }
+  control {
+    seq { update; }
+  }
+}

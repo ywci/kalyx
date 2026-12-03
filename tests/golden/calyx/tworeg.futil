@@ -1,0 +1,28 @@
+import "primitives/core.futil";
+component tworeg<"toplevel"=1>() -> () {
+  cells {
+    ra = std_reg(32);
+    rb = std_reg(32);
+    add = std_add(32);
+    addx = std_add(32);
+  }
+  wires {
+    addx.left = rb.out;
+    addx.right = 32'd2;
+    add.left = rb.out;
+    add.right = 32'd1;
+    group updatea {
+      ra.in = add.out;
+      ra.write_en = 1'd1;
+      updatea[done] = ra.done;
+    }
+    group updateb {
+      rb.in = addx.out;
+      rb.write_en = 1'd1;
+      updateb[done] = rb.done;
+    }
+  }
+  control {
+    seq { updatea; updateb; }
+  }
+}

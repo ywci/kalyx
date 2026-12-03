@@ -1,0 +1,19 @@
+import "primitives/core.futil";
+component ordemo<"toplevel"=1>() -> () {
+  cells {
+    r = std_reg(32);
+    or0 = std_or(32);
+  }
+  wires {
+    or0.left = r.out;
+    or0.right = 32'd1;
+    group update {
+      r.in = or0.out;
+      r.write_en = 1'd1;
+      update[done] = r.done;
+    }
+  }
+  control {
+    seq { update; }
+  }
+}

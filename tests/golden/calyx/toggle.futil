@@ -1,0 +1,21 @@
+import "primitives/core.futil";
+component toggle<"toplevel"=1>() -> () {
+  cells {
+    r = std_reg(32);
+  }
+  wires {
+    group updatet {
+      r.in = 32'd0;
+      r.write_en = 1'd1;
+      updatet[done] = r.done;
+    }
+    group updatef {
+      r.in = 32'd1;
+      r.write_en = 1'd1;
+      updatef[done] = r.done;
+    }
+  }
+  control {
+    if r.out { seq { updatet; } } else { seq { updatef; } }
+  }
+}

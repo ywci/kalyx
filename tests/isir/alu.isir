@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: alu
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: alu
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: alu_rule
+      condition: "true"
+      action:
+        - (write alu (add (read alu) 2))
+  properties:
+    - name: alu_adds_two
+      kind: transition
+      expression:
+        kind: transition
+        rule: alu_rule
+        operand: (eq (read alu) (add (prev alu) 2))
+  proof_obligations:
+    - property: alu_adds_two
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: alu_adds_two
+      engine: model_checking
