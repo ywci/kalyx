@@ -1,14 +1,5 @@
 /_build/
 
-# Standalone Coq build artifacts (safeguard; the former
-# wip_semantic_correctness.v moved into the theory as
-# src/coq/KalyxSemanticCorrectness.v).
-/wip_semantic_correctness.vo
-/wip_semantic_correctness.vok
-/wip_semantic_correctness.vos
-/wip_semantic_correctness.glob
-/.wip_semantic_correctness.aux
-
 /.lia.cache
 /.nia.cache
 
@@ -22,3 +13,10 @@
 *.tar.gz
 
 .DS_Store
+
+# Standalone Coq compilation artifacts (coqc run outside dune).
+**/*.aux
+**/*.glob
+**/*.vos
+**/*.vok
+**/*.vo

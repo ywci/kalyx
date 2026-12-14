@@ -33,7 +33,20 @@
   designs.dslseq
   designs.dslif
   designs.dslfail
-  designs.dsllet))
+  designs.dsllet
+   designs.dslshl
+   designs.dslsext
+   designs.dsllsr
+   designs.shiftdemo
+   designs.dsllt
+   designs.dslneq
+   designs.dslcat
+   designs.dslslice
+   designs.dslmul
+   designs.dslasr
+   designs.dslscmp
+   designs.dslpack
+   designs.dslpipe))
 
 (rule
  (targets kalyx_exec.ml kalyx_exec.mli Extraction.vo)

@@ -31,17 +31,19 @@ Open Scope string_scope.
    ============================= *)
 
 Lemma exec_steps_append_split : forall steps1, forall steps2 F width regs cells wires groups,
-  exec_steps F width regs cells wires groups (steps1 ++ steps2)
-  = exec_steps (F - length steps1) width (exec_steps F width regs cells wires groups steps1) cells wires groups steps2.
+  (forall g0 conns, In (calyx_Group g0 conns) groups -> find_pipe_in conns = None) ->
+  fst (exec_steps F width regs (fun _ => 0) cells wires groups (steps1 ++ steps2))
+  = fst (exec_steps (F - length steps1) width (fst (exec_steps F width regs (fun _ => 0) cells wires groups steps1)) (fun _ => 0) cells wires groups steps2).
 Proof.
   induction steps1 as [|s rest IH].
-  - intros steps2 F width regs cells wires groups. cbn [app length].
+  - intros steps2 F width regs cells wires groups Hnopipe. cbn [app length].
     replace (F - 0) with F by lia.
-    rewrite (exec_steps_nil F width regs cells wires groups). reflexivity.
-  - intros steps2 F width regs cells wires groups. cbn [app length].
+    rewrite (exec_steps_nil F width regs (fun _ => 0) cells wires groups). reflexivity.
+  - intros steps2 F width regs cells wires groups Hnopipe. cbn [app length].
     destruct F as [|F']; [cbn [exec_steps]; reflexivity |].
-    cbn [exec_steps].
-    rewrite (IH steps2 F' width (exec_control F' width regs cells wires groups s) cells wires groups).
+    rewrite (exec_steps_cons_fst_pipe F' width regs (fun _ => 0) cells wires groups s (rest ++ steps2) Hnopipe).
+    rewrite (exec_steps_cons_fst_pipe F' width regs (fun _ => 0) cells wires groups s rest Hnopipe).
+    rewrite (IH steps2 F' width (fst (exec_control F' width regs (fun _ => 0) cells wires groups s)) cells wires groups Hnopipe).
     replace (S F' - S (length rest)) with (F' - length rest) by lia. reflexivity.
 Qed.
 
@@ -49,36 +51,37 @@ Lemma seq_steps_nil_inv : forall c, seq_steps c = nil -> c = calyx_Seq nil.
 Proof. intros c H. destruct c; simpl in H; [f_equal; exact H | discriminate | discriminate]. Qed.
 
 Lemma exec_control_seq_compose : forall c1 c2 d b f width regs cells wires groups,
+  (forall g0 conns, In (calyx_Group g0 conns) groups -> find_pipe_in conns = None) ->
   control_closed_depth2 d b width regs cells wires groups c1 ->
   control_closed_depth2 d b width regs cells wires groups c2 ->
   length (seq_steps c1 ++ seq_steps c2) <= S f ->
   b + d + 2 + fuel_depth c1 <= f ->
   b + d + 2 + fuel_depth c2 <= S f - length (seq_steps c1) - 1 ->
-  exec_control (S (S f)) width (exec_control (S (S f)) width regs cells wires groups c1) cells wires groups c2
-  = exec_control (S (S f)) width regs cells wires groups (calyx_Seq (seq_steps c1 ++ seq_steps c2)).
+  fst (exec_control (S (S f)) width (fst (exec_control (S (S f)) width regs (fun _ => 0) cells wires groups c1)) (fun _ => 0) cells wires groups c2)
+  = fst (exec_control (S (S f)) width regs (fun _ => 0) cells wires groups (calyx_Seq (seq_steps c1 ++ seq_steps c2))).
 Proof.
-  intros c1 c2 d b f width regs cells wires groups Hc1 Hc2 Hlen Hfuel1 Hfuel2.
-  change (exec_control (S (S f)) width (exec_control (S (S f)) width regs cells wires groups c1) cells wires groups c2
-          = exec_steps (S f) width regs cells wires groups (seq_steps c1 ++ seq_steps c2)).
-  rewrite (exec_steps_append_split (seq_steps c1) (seq_steps c2) (S f) width regs cells wires groups).
-  rewrite <- (exec_control_seq_steps c1 d b f width regs cells wires groups Hfuel1 Hc1).
-  set (st := exec_control (S (S f)) width regs cells wires groups c1).
+  intros c1 c2 d b f width regs cells wires groups Hnopipe Hc1 Hc2 Hlen Hfuel1 Hfuel2.
+  change (fst (exec_control (S (S f)) width (fst (exec_control (S (S f)) width regs (fun _ => 0) cells wires groups c1)) (fun _ => 0) cells wires groups c2)
+          = fst (exec_steps (S f) width regs (fun _ => 0) cells wires groups (seq_steps c1 ++ seq_steps c2))).
+  rewrite (exec_steps_append_split (seq_steps c1) (seq_steps c2) (S f) width regs cells wires groups Hnopipe).
+  rewrite <- (exec_control_seq_steps c1 d b f width regs cells wires groups Hnopipe Hfuel1 Hc1).
+  set (st := fst (exec_control (S (S f)) width regs (fun _ => 0) cells wires groups c1)).
   destruct (seq_steps c2) as [|s2 rest2] eqn:E2.
   - apply seq_steps_nil_inv in E2. subst c2.
-    change (exec_control (S (S f)) width st cells wires groups (calyx_Seq nil)
-            = exec_steps (S f - length (seq_steps c1)) width st cells wires groups nil).
-    change (exec_steps (S f) width st cells wires groups nil
-            = exec_steps (S f - length (seq_steps c1)) width st cells wires groups nil).
-    rewrite (exec_steps_nil (S f) width st cells wires groups).
-    rewrite (exec_steps_nil (S f - length (seq_steps c1)) width st cells wires groups).
+    change (fst (exec_control (S (S f)) width st (fun _ => 0) cells wires groups (calyx_Seq nil))
+            = fst (exec_steps (S f - length (seq_steps c1)) width st (fun _ => 0) cells wires groups nil)).
+    change (fst (exec_steps (S f) width st (fun _ => 0) cells wires groups nil)
+            = fst (exec_steps (S f - length (seq_steps c1)) width st (fun _ => 0) cells wires groups nil)).
+    rewrite (exec_steps_nil (S f) width st (fun _ => 0) cells wires groups).
+    rewrite (exec_steps_nil (S f - length (seq_steps c1)) width st (fun _ => 0) cells wires groups).
     reflexivity.
   - assert (Hsub : S f - length (seq_steps c1) = S (S f - length (seq_steps c1) - 1)) by lia.
     rewrite Hsub.
     rewrite <- E2.
     assert (Hc2_st : control_closed_depth2 d b width st cells wires groups c2) by exact (ccd_regs_irr d b width regs st cells wires groups c2 Hc2).
-    rewrite <- (exec_control_seq_steps c2 d b (S f - length (seq_steps c1) - 1) width st cells wires groups ltac:(lia) Hc2_st).
-    rewrite <- (exec_control_mono_multi c2 d b (S (S f - length (seq_steps c1))) width st cells wires groups ltac:(lia) Hc2_st (S (S f)) ltac:(lia)).
-    f_equal. f_equal. exact Hsub.
+    rewrite <- (exec_control_seq_steps c2 d b (S f - length (seq_steps c1) - 1) width st cells wires groups Hnopipe ltac:(lia) Hc2_st).
+    rewrite <- (exec_control_mono_multi c2 d b (S (S f - length (seq_steps c1))) width st cells wires groups Hnopipe ltac:(lia) Hc2_st (S (S f)) ltac:(lia)).
+    f_equal. f_equal. f_equal. exact Hsub.
 Qed.
 
 Lemma eval_wires_app_right : forall f (P Q : string -> Prop),
@@ -87,8 +90,8 @@ Lemma eval_wires_app_right : forall f (P Q : string -> Prop),
   (forall w1 w2 port r, P port -> wire_lookup (strip_out port ++ ".in") (w1 ++ w2) = Some r -> P (rhs_port r)) ->
   (forall port, P port -> Q (strip_out port ++ ".in")) ->
   (forall w1 w2 port r, P port -> wire_lookup port (w1 ++ w2) = Some r -> P (rhs_port r)) ->
-  (forall width regs cells w1 w2 rhs, (forall p, P p -> wire_lookup p w1 = None) -> (forall p, Q p -> wire_lookup p w1 = None) -> P (rhs_port rhs) -> eval_rhs f width regs cells (w1 ++ w2) rhs = eval_rhs f width regs cells w2 rhs) /\
-  (forall width regs cells w1 w2 port, (forall p, P p -> wire_lookup p w1 = None) -> (forall p, Q p -> wire_lookup p w1 = None) -> P port -> eval_port f width regs cells (w1 ++ w2) port = eval_port f width regs cells w2 port).
+  (forall width regs cells w1 w2 rhs, (forall p, P p -> wire_lookup p w1 = None) -> (forall p, Q p -> wire_lookup p w1 = None) -> P (rhs_port rhs) -> eval_rhs f width regs (fun _ => 0) cells (w1 ++ w2) rhs = eval_rhs f width regs (fun _ => 0) cells w2 rhs) /\
+  (forall width regs cells w1 w2 port, (forall p, P p -> wire_lookup p w1 = None) -> (forall p, Q p -> wire_lookup p w1 = None) -> P port -> eval_port f width regs (fun _ => 0) cells (w1 ++ w2) port = eval_port f width regs (fun _ => 0) cells w2 port).
 Proof.
   intros f P Q Pd_l Pd_r Pd_i Pd_iq Pd_w.
   induction f as [|f' [IHr IHp]].
@@ -99,12 +102,20 @@ Proof.
     + intros width regs cells w1 w2 port HmissP HmissQ Hp. simpl.
       destruct (cell_prim (strip_out port) cells) as [prim|] eqn:Hcp.
       * destruct (String.eqb prim "std_reg"); [reflexivity |].
+        destruct (String.eqb prim "std_mult_pipe"); [reflexivity |].
         destruct (String.eqb prim "std_add"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP HmissQ (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP HmissQ (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
         destruct (String.eqb prim "std_sub"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP HmissQ (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP HmissQ (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
         destruct (String.eqb prim "std_and"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP HmissQ (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP HmissQ (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
         destruct (String.eqb prim "std_or"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP HmissQ (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP HmissQ (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
         destruct (String.eqb prim "std_xor"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP HmissQ (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP HmissQ (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
         destruct (String.eqb prim "std_eq"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP HmissQ (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP HmissQ (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
+        destruct (String.eqb prim "std_lsh"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP HmissQ (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP HmissQ (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
+        destruct (String.eqb prim "std_rsh"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP HmissQ (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP HmissQ (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
+        destruct (String.eqb prim "std_lt"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP HmissQ (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP HmissQ (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
+        destruct (String.eqb prim "std_le"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP HmissQ (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP HmissQ (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
+        destruct (String.eqb prim "std_gt"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP HmissQ (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP HmissQ (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
+        destruct (String.eqb prim "std_ge"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP HmissQ (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP HmissQ (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
+        destruct (String.eqb prim "std_neq"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP HmissQ (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP HmissQ (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
         destruct (String.eqb prim "std_not"); [destruct (wire_lookup (strip_out port ++ ".in") (w1 ++ w2)) as [r|] eqn:Hw; [rewrite (wire_lookup_app_right (strip_out port ++ ".in") w1 w2 r (HmissQ (strip_out port ++ ".in") (Pd_iq port Hp)) Hw); rewrite (IHr width regs cells w1 w2 r HmissP HmissQ (Pd_i w1 w2 port r Hp Hw)); reflexivity | rewrite (wire_lookup_app_right_none (strip_out port ++ ".in") w1 w2 (HmissQ (strip_out port ++ ".in") (Pd_iq port Hp)) Hw); reflexivity] |].
         destruct (String.eqb prim "std_wire"); [destruct (wire_lookup (strip_out port ++ ".in") (w1 ++ w2)) as [r|] eqn:Hw; [rewrite (wire_lookup_app_right (strip_out port ++ ".in") w1 w2 r (HmissQ (strip_out port ++ ".in") (Pd_iq port Hp)) Hw); rewrite (IHr width regs cells w1 w2 r HmissP HmissQ (Pd_i w1 w2 port r Hp Hw)); reflexivity | rewrite (wire_lookup_app_right_none (strip_out port ++ ".in") w1 w2 (HmissQ (strip_out port ++ ".in") (Pd_iq port Hp)) Hw); reflexivity] |].
         reflexivity.
@@ -122,7 +133,7 @@ Lemma group_r_in_wires_app_right : forall f width regs cells w1 w2 groups g (P Q
   (forall p, P p -> wire_lookup p w1 = None) ->
   (forall p, Q p -> wire_lookup p w1 = None) ->
   (forall rhs, P (rhs_port rhs)) ->
-  group_r_in f width regs cells (w1 ++ w2) groups g = group_r_in f width regs cells w2 groups g.
+  group_r_in f width regs (fun _ => 0) cells (w1 ++ w2) groups g = group_r_in f width regs (fun _ => 0) cells w2 groups g.
 Proof.
   intros f width regs cells w1 w2 groups g P Q Pd_l Pd_r Pd_i Pd_iq Pd_w HmissP HmissQ Prh.
   induction groups as [|gr rest IH]; simpl.
@@ -136,35 +147,6 @@ Proof.
     + apply IH.
 Qed.
 
-Lemma exec_control_wires_app_right : forall c f width regs cells w1 w2 groups1 groups2 (P Q : string -> Prop),
-  (forall cells port, P port -> cell_prim (strip_out port) cells <> None -> P (strip_out port ++ ".left")) ->
-  (forall cells port, P port -> cell_prim (strip_out port) cells <> None -> P (strip_out port ++ ".right")) ->
-  (forall w1 w2 port r, P port -> wire_lookup (strip_out port ++ ".in") (w1 ++ w2) = Some r -> P (rhs_port r)) ->
-  (forall port, P port -> Q (strip_out port ++ ".in")) ->
-  (forall w1 w2 port r, P port -> wire_lookup port (w1 ++ w2) = Some r -> P (rhs_port r)) ->
-  (forall port, P port -> wire_lookup port w1 = None) ->
-  (forall port, Q port -> wire_lookup port w1 = None) ->
-  (forall rhs, P (rhs_port rhs)) ->
-  (forall g n conns, In (calyx_Group n conns) groups1 -> n <> g) ->
-  exec_control f width regs cells (w1 ++ w2) (groups1 ++ groups2) c = exec_control f width regs cells w2 groups2 c.
-Proof.
-  intros c f width regs cells w1 w2 groups1 groups2 P Q Pd_l Pd_r Pd_i Pd_iq Pd_w HmissP HmissQ Prh Hgroups.
-  refine (
-    (fix IHc (f : nat) (c : calyx_control) {struct f} : _ := _
-     with IHs (f : nat) (steps : list calyx_control) {struct f} : _ := _
-     for IHc) f c width regs cells w1 w2 groups1 groups2 P Q Pd_l Pd_r Pd_i Pd_iq Pd_w HmissP HmissQ Prh Hgroups).
-  - intros width0 regs0 cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 HmissQ0 Prh0 Hgroups0.
-    destruct f as [|f']; [cbn [exec_control]; reflexivity |].
-    destruct c as [steps | g | cond tb fb]; cbn [exec_control].
-    + apply (IHs f' steps width0 regs0 cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 HmissQ0 Prh0 Hgroups0).
-    + rewrite (group_r_in_app_left f' width0 regs0 cells0 (w10 ++ w20) groups10 groups20 g). rewrite (group_r_in_wires_app_right f' width0 regs0 cells0 w10 w20 groups20 g P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 HmissQ0 Prh0). reflexivity. intros n conns Hn1. apply (Hgroups0 g n conns Hn1).
-    + destruct (eval_wires_app_right f' P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0) as [Erh Eport]. rewrite (Erh width0 regs0 cells0 w10 w20 cond HmissP0 HmissQ0 (Prh0 cond)). destruct (Nat.eqb (eval_rhs f' width0 regs0 cells0 w20 cond) 0); [apply (IHc f' fb width0 regs0 cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 HmissQ0 Prh0 Hgroups0) | apply (IHc f' tb width0 regs0 cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 HmissQ0 Prh0 Hgroups0)].
-  - intros width0 regs0 cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 HmissQ0 Prh0 Hgroups0.
-    destruct f as [|f']; [cbn [exec_steps]; reflexivity |].
-    destruct steps as [|s rest]; cbn [exec_steps].
-    + reflexivity.
-    + rewrite (IHc f' s width0 regs0 cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 HmissQ0 Prh0 Hgroups0). apply (IHs f' rest width0 (exec_control f' width0 regs0 cells0 w20 groups20 s) cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 HmissQ0 Prh0 Hgroups0).
-Qed.
 Lemma eval_wires_app_right_spec : forall f width regs cells w1 w2 (P Q : string -> Prop),
   (forall port, P port -> (exists op, cell_prim (strip_out port) cells = Some (binop_prim op)) -> P (strip_out port ++ ".left")) ->
   (forall port, P port -> (exists op, cell_prim (strip_out port) cells = Some (binop_prim op)) -> P (strip_out port ++ ".right")) ->
@@ -173,8 +155,8 @@ Lemma eval_wires_app_right_spec : forall f width regs cells w1 w2 (P Q : string 
   (forall port r, P port -> wire_lookup port (w1 ++ w2) = Some r -> P (rhs_port r)) ->
   (forall port, P port -> wire_lookup port w1 = None) ->
   (forall port, Q port -> wire_lookup port w1 = None) ->
-  (forall rhs, P (rhs_port rhs) -> eval_rhs f width regs cells (w1 ++ w2) rhs = eval_rhs f width regs cells w2 rhs) /\
-  (forall port, P port -> eval_port f width regs cells (w1 ++ w2) port = eval_port f width regs cells w2 port).
+  (forall rhs, P (rhs_port rhs) -> eval_rhs f width regs (fun _ => 0) cells (w1 ++ w2) rhs = eval_rhs f width regs (fun _ => 0) cells w2 rhs) /\
+  (forall port, P port -> eval_port f width regs (fun _ => 0) cells (w1 ++ w2) port = eval_port f width regs (fun _ => 0) cells w2 port).
 Proof.
   intros f width regs cells w1 w2 P Q Pd_l Pd_r Pd_i Pd_iq Pd_w HmissP HmissQ.
   induction f as [|f' [IHr IHp]].
@@ -185,12 +167,20 @@ Proof.
     + intros port Hp. simpl.
       destruct (cell_prim (strip_out port) cells) as [prim|] eqn:Hcp.
       * destruct (String.eqb prim "std_reg"); [reflexivity |].
+        destruct (String.eqb prim "std_mult_pipe"); [reflexivity |].
         destruct (String.eqb prim "std_add") eqn:Eadd; [apply String.eqb_eq in Eadd; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "add"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "add"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
         destruct (String.eqb prim "std_sub") eqn:Esub; [apply String.eqb_eq in Esub; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "sub"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "sub"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
         destruct (String.eqb prim "std_and") eqn:Eand; [apply String.eqb_eq in Eand; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "and"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "and"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
         destruct (String.eqb prim "std_or") eqn:Eor; [apply String.eqb_eq in Eor; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "or"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "or"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
         destruct (String.eqb prim "std_xor") eqn:Exor; [apply String.eqb_eq in Exor; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "xor"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "xor"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
         destruct (String.eqb prim "std_eq") eqn:Eeq; [apply String.eqb_eq in Eeq; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "eq"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "eq"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
+        destruct (String.eqb prim "std_lsh") eqn:Elsh; [apply String.eqb_eq in Elsh; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "lsl"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "lsl"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
+        destruct (String.eqb prim "std_rsh") eqn:Ersh; [apply String.eqb_eq in Ersh; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "lsr"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "lsr"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
+        destruct (String.eqb prim "std_lt") eqn:Elt; [apply String.eqb_eq in Elt; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "lt"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "lt"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
+        destruct (String.eqb prim "std_le") eqn:Ele; [apply String.eqb_eq in Ele; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "le"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "le"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
+        destruct (String.eqb prim "std_gt") eqn:Egt; [apply String.eqb_eq in Egt; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "gt"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "gt"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
+        destruct (String.eqb prim "std_ge") eqn:Ege; [apply String.eqb_eq in Ege; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "ge"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "ge"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
+        destruct (String.eqb prim "std_neq") eqn:Eneq; [apply String.eqb_eq in Eneq; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "neq"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "neq"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
         destruct (String.eqb prim "std_not"); [destruct (wire_lookup (strip_out port ++ ".in") (w1 ++ w2)) as [r|] eqn:Hw; [rewrite (wire_lookup_app_right (strip_out port ++ ".in") w1 w2 r (HmissQ (strip_out port ++ ".in") (Pd_iq port Hp)) Hw); rewrite (IHr r (Pd_i port r Hp Hw)); reflexivity | rewrite (wire_lookup_app_right_none (strip_out port ++ ".in") w1 w2 (HmissQ (strip_out port ++ ".in") (Pd_iq port Hp)) Hw); reflexivity] |].
         destruct (String.eqb prim "std_wire"); [destruct (wire_lookup (strip_out port ++ ".in") (w1 ++ w2)) as [r|] eqn:Hw; [rewrite (wire_lookup_app_right (strip_out port ++ ".in") w1 w2 r (HmissQ (strip_out port ++ ".in") (Pd_iq port Hp)) Hw); rewrite (IHr r (Pd_i port r Hp Hw)); reflexivity | rewrite (wire_lookup_app_right_none (strip_out port ++ ".in") w1 w2 (HmissQ (strip_out port ++ ".in") (Pd_iq port Hp)) Hw); reflexivity] |].
         reflexivity.
@@ -207,9 +197,9 @@ Lemma group_r_in_wires_app_right_spec : forall f width regs cells w1 w2 groups g
   (forall port r, P port -> wire_lookup port (w1 ++ w2) = Some r -> P (rhs_port r)) ->
   (forall p, P p -> wire_lookup p w1 = None) ->
   (forall p, Q p -> wire_lookup p w1 = None) ->
-  (forall rhs, P (rhs_port rhs) -> eval_rhs f width regs cells (w1 ++ w2) rhs = eval_rhs f width regs cells w2 rhs) ->
+  (forall rhs, P (rhs_port rhs) -> eval_rhs f width regs (fun _ => 0) cells (w1 ++ w2) rhs = eval_rhs f width regs (fun _ => 0) cells w2 rhs) ->
   (forall g0 conns reg0 rhs0, In (calyx_Group g0 conns) groups -> find_in conns = Some (reg0, rhs0) -> P (rhs_port rhs0)) ->
-  group_r_in f width regs cells (w1 ++ w2) groups g = group_r_in f width regs cells w2 groups g.
+  group_r_in f width regs (fun _ => 0) cells (w1 ++ w2) groups g = group_r_in f width regs (fun _ => 0) cells w2 groups g.
 Proof.
   intros f width regs cells w1 w2 groups g P Q Pd_l Pd_r Pd_i Pd_iq Pd_w HmissP HmissQ Erh Prh_grp.
   induction groups as [|gr rest IH]; simpl.
@@ -223,40 +213,6 @@ Proof.
     + apply IH. intros g0 conns0 reg0 rhs0 Hin F. apply (Prh_grp g0 conns0 reg0 rhs0 (or_intror Hin) F).
 Qed.
 
-Lemma exec_control_wires_app_right_spec : forall c f width regs cells w1 w2 groups1 groups2 (P Q : string -> Prop),
-  (forall port, P port -> (exists op, cell_prim (strip_out port) cells = Some (binop_prim op)) -> P (strip_out port ++ ".left")) ->
-  (forall port, P port -> (exists op, cell_prim (strip_out port) cells = Some (binop_prim op)) -> P (strip_out port ++ ".right")) ->
-  (forall port r, P port -> wire_lookup (strip_out port ++ ".in") (w1 ++ w2) = Some r -> P (rhs_port r)) ->
-  (forall port, P port -> Q (strip_out port ++ ".in")) ->
-  (forall port r, P port -> wire_lookup port (w1 ++ w2) = Some r -> P (rhs_port r)) ->
-  (forall port, P port -> wire_lookup port w1 = None) ->
-  (forall port, Q port -> wire_lookup port w1 = None) ->
-  (forall g n conns, In (calyx_Group n conns) groups1 -> n <> g) ->
-  (forall rhs, In rhs (conds_of c) -> P (rhs_port rhs)) ->
-  (forall g0 conns reg0 rhs0, In (calyx_Group g0 conns) groups2 -> find_in conns = Some (reg0, rhs0) -> P (rhs_port rhs0)) ->
-  exec_control f width regs cells (w1 ++ w2) (groups1 ++ groups2) c = exec_control f width regs cells w2 groups2 c.
-Proof.
-  intros c f width regs cells w1 w2 groups1 groups2 P Q Pd_l Pd_r Pd_i Pd_iq Pd_w HmissP HmissQ Hgroups Pconds Pgroups.
-  refine (
-    (fix IHc (f : nat) (c : calyx_control) {struct f} : _ := _
-     with IHs (f : nat) (steps : list calyx_control) {struct f} : _ := _
-     for IHc) f c width regs cells w1 w2 groups1 groups2 P Q Pd_l Pd_r Pd_i Pd_iq Pd_w HmissP HmissQ Hgroups Pconds Pgroups).
-  - (* IHc body *)
-    intros width0 regs0 cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 HmissQ0 Hgroups0 Pconds0 Pgroups0.
-    destruct f as [|f']; [cbn [exec_control]; reflexivity |].
-    destruct c as [steps | g | cond tb fb]; cbn [exec_control].
-    + apply (IHs f' steps width0 regs0 cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 HmissQ0 Hgroups0 (fun s Hs rhs Hin => Pconds0 rhs ltac:(cbn [conds_of]; apply in_flat_map; exists s; split; [exact Hs | exact Hin])) Pgroups0).
-    + rewrite (group_r_in_app_left f' width0 regs0 cells0 (w10 ++ w20) groups10 groups20 g). rewrite (group_r_in_wires_app_right_spec f' width0 regs0 cells0 w10 w20 groups20 g P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 HmissQ0 ltac:(intros rhs Hp; destruct (eval_wires_app_right_spec f' width0 regs0 cells0 w10 w20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 HmissQ0) as [Erh Eport]; exact (Erh rhs Hp)) Pgroups0). reflexivity. intros n conns Hn1. apply (Hgroups0 g n conns Hn1).
-    + destruct (eval_wires_app_right_spec f' width0 regs0 cells0 w10 w20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 HmissQ0) as [Erh Eport]. rewrite (Erh cond (Pconds0 cond ltac:(cbn [conds_of]; left; reflexivity))). destruct (Nat.eqb (eval_rhs f' width0 regs0 cells0 w20 cond) 0); [apply (IHc f' fb width0 regs0 cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 HmissQ0 Hgroups0 (fun rhs Hin => Pconds0 rhs ltac:(cbn [conds_of]; right; apply in_app_iff; right; exact Hin)) Pgroups0) | apply (IHc f' tb width0 regs0 cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 HmissQ0 Hgroups0 (fun rhs Hin => Pconds0 rhs ltac:(cbn [conds_of]; right; apply in_app_iff; left; exact Hin)) Pgroups0)].
-  - (* IHs body *)
-    intros width0 regs0 cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 HmissQ0 Hgroups0 Pconds0 Pgroups0.
-    destruct f as [|f']; [cbn [exec_steps]; reflexivity |].
-    destruct steps as [|s rest]; cbn [exec_steps].
-    + reflexivity.
-    + rewrite (IHc f' s width0 regs0 cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 HmissQ0 Hgroups0 (fun rhs Hin => Pconds0 s (or_introl eq_refl) rhs Hin) Pgroups0).
-      apply (IHs f' rest width0 (exec_control f' width0 regs0 cells0 w20 groups20 s) cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 HmissQ0 Hgroups0 (fun s0 Hs0 rhs Hin => Pconds0 s0 (or_intror Hs0) rhs Hin) Pgroups0).
-Qed.
-
 Lemma eval_wires_app_left_spec : forall f width regs cells w1 w2 (P Q : string -> Prop),
   (forall port, P port -> (exists op, cell_prim (strip_out port) cells = Some (binop_prim op)) -> P (strip_out port ++ ".left")) ->
   (forall port, P port -> (exists op, cell_prim (strip_out port) cells = Some (binop_prim op)) -> P (strip_out port ++ ".right")) ->
@@ -265,8 +221,8 @@ Lemma eval_wires_app_left_spec : forall f width regs cells w1 w2 (P Q : string -
   (forall port r, P port -> wire_lookup port (w1 ++ w2) = Some r -> P (rhs_port r)) ->
   (forall port, P port -> wire_lookup port w2 = None) ->
   (forall port, Q port -> wire_lookup port w1 <> None) ->
-  (forall rhs, P (rhs_port rhs) -> eval_rhs f width regs cells (w1 ++ w2) rhs = eval_rhs f width regs cells w1 rhs) /\
-  (forall port, P port -> eval_port f width regs cells (w1 ++ w2) port = eval_port f width regs cells w1 port).
+  (forall rhs, P (rhs_port rhs) -> eval_rhs f width regs (fun _ => 0) cells (w1 ++ w2) rhs = eval_rhs f width regs (fun _ => 0) cells w1 rhs) /\
+  (forall port, P port -> eval_port f width regs (fun _ => 0) cells (w1 ++ w2) port = eval_port f width regs (fun _ => 0) cells w1 port).
 Proof.
   intros f width regs cells w1 w2 P Q Pd_l Pd_r Pd_i Pd_iq Pd_w HmissP Hn.
   induction f as [|f' [IHr IHp]].
@@ -277,12 +233,20 @@ Proof.
     + intros port Hp. simpl.
       destruct (cell_prim (strip_out port) cells) as [prim|] eqn:Hcp.
       * destruct (String.eqb prim "std_reg"); [reflexivity |].
+        destruct (String.eqb prim "std_mult_pipe"); [reflexivity |].
         destruct (String.eqb prim "std_add") eqn:Eadd; [apply String.eqb_eq in Eadd; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "add"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "add"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
         destruct (String.eqb prim "std_sub") eqn:Esub; [apply String.eqb_eq in Esub; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "sub"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "sub"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
         destruct (String.eqb prim "std_and") eqn:Eand; [apply String.eqb_eq in Eand; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "and"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "and"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
         destruct (String.eqb prim "std_or") eqn:Eor; [apply String.eqb_eq in Eor; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "or"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "or"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
         destruct (String.eqb prim "std_xor") eqn:Exor; [apply String.eqb_eq in Exor; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "xor"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "xor"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
         destruct (String.eqb prim "std_eq") eqn:Eeq; [apply String.eqb_eq in Eeq; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "eq"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "eq"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
+        destruct (String.eqb prim "std_lsh") eqn:Elsh; [apply String.eqb_eq in Elsh; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "lsl"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "lsl"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
+        destruct (String.eqb prim "std_rsh") eqn:Ersh; [apply String.eqb_eq in Ersh; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "lsr"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "lsr"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
+        destruct (String.eqb prim "std_lt") eqn:Elt; [apply String.eqb_eq in Elt; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "lt"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "lt"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
+        destruct (String.eqb prim "std_le") eqn:Ele; [apply String.eqb_eq in Ele; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "le"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "le"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
+        destruct (String.eqb prim "std_gt") eqn:Egt; [apply String.eqb_eq in Egt; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "gt"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "gt"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
+        destruct (String.eqb prim "std_ge") eqn:Ege; [apply String.eqb_eq in Ege; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "ge"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "ge"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
+        destruct (String.eqb prim "std_neq") eqn:Eneq; [apply String.eqb_eq in Eneq; subst prim; rewrite (IHp (strip_out port ++ ".left") (Pd_l port Hp ltac:(exists "neq"; unfold binop_prim; simpl; exact Hcp))); rewrite (IHp (strip_out port ++ ".right") (Pd_r port Hp ltac:(exists "neq"; unfold binop_prim; simpl; exact Hcp))); reflexivity |].
         destruct (String.eqb prim "std_not"); [destruct (wire_lookup (strip_out port ++ ".in") (w1 ++ w2)) as [r|] eqn:Hw; [destruct (wire_lookup_app_some_w1 (strip_out port ++ ".in") w1 w2 r Hw) as [Hw1 | [Hw1n Hw2]]; [rewrite Hw1; rewrite (IHr r (Pd_i port r Hp Hw)); reflexivity | exfalso; apply (Hn (strip_out port ++ ".in") (Pd_iq port Hp)); exact Hw1n] | exfalso; destruct (wire_lookup (strip_out port ++ ".in") w1) as [r1|] eqn:Hw1'; [exfalso; assert (Hc : wire_lookup (strip_out port ++ ".in") (w1 ++ w2) = Some r1) by (rewrite (wire_lookup_app (strip_out port ++ ".in") w1 w2); rewrite Hw1'; reflexivity); rewrite Hw in Hc; discriminate | apply (Hn (strip_out port ++ ".in") (Pd_iq port Hp)); exact Hw1']] |].
         destruct (String.eqb prim "std_wire"); [destruct (wire_lookup (strip_out port ++ ".in") (w1 ++ w2)) as [r|] eqn:Hw; [destruct (wire_lookup_app_some_w1 (strip_out port ++ ".in") w1 w2 r Hw) as [Hw1 | [Hw1n Hw2]]; [rewrite Hw1; rewrite (IHr r (Pd_i port r Hp Hw)); reflexivity | exfalso; apply (Hn (strip_out port ++ ".in") (Pd_iq port Hp)); exact Hw1n] | exfalso; destruct (wire_lookup (strip_out port ++ ".in") w1) as [r1|] eqn:Hw1'; [exfalso; assert (Hc : wire_lookup (strip_out port ++ ".in") (w1 ++ w2) = Some r1) by (rewrite (wire_lookup_app (strip_out port ++ ".in") w1 w2); rewrite Hw1'; reflexivity); rewrite Hw in Hc; discriminate | apply (Hn (strip_out port ++ ".in") (Pd_iq port Hp)); exact Hw1']] |].
         reflexivity.
@@ -299,9 +263,9 @@ Lemma group_r_in_wires_app_left_spec : forall f width regs cells w1 w2 groups g 
   (forall port r, P port -> wire_lookup port (w1 ++ w2) = Some r -> P (rhs_port r)) ->
   (forall p, P p -> wire_lookup p w2 = None) ->
   (forall p, Q p -> wire_lookup p w1 <> None) ->
-  (forall rhs, P (rhs_port rhs) -> eval_rhs f width regs cells (w1 ++ w2) rhs = eval_rhs f width regs cells w1 rhs) ->
+  (forall rhs, P (rhs_port rhs) -> eval_rhs f width regs (fun _ => 0) cells (w1 ++ w2) rhs = eval_rhs f width regs (fun _ => 0) cells w1 rhs) ->
   (forall g0 conns reg0 rhs0, In (calyx_Group g0 conns) groups -> find_in conns = Some (reg0, rhs0) -> P (rhs_port rhs0)) ->
-  group_r_in f width regs cells (w1 ++ w2) groups g = group_r_in f width regs cells w1 groups g.
+  group_r_in f width regs (fun _ => 0) cells (w1 ++ w2) groups g = group_r_in f width regs (fun _ => 0) cells w1 groups g.
 Proof.
   intros f width regs cells w1 w2 groups g P Q Pd_l Pd_r Pd_i Pd_iq Pd_w HmissP Hn Erh Prh_grp.
   induction groups as [|gr rest IH]; simpl.
@@ -314,40 +278,6 @@ Proof.
       * apply IH. intros g0 conns0 reg0 rhs0 Hin F. apply (Prh_grp g0 conns0 reg0 rhs0 (or_intror Hin) F).
     + apply IH. intros g0 conns0 reg0 rhs0 Hin F. apply (Prh_grp g0 conns0 reg0 rhs0 (or_intror Hin) F).
 Qed.
-
-Lemma exec_control_wires_app_left_spec : forall c f width regs cells w1 w2 groups1 groups2 (P Q : string -> Prop),
-  (forall port, P port -> (exists op, cell_prim (strip_out port) cells = Some (binop_prim op)) -> P (strip_out port ++ ".left")) ->
-  (forall port, P port -> (exists op, cell_prim (strip_out port) cells = Some (binop_prim op)) -> P (strip_out port ++ ".right")) ->
-  (forall port r, P port -> wire_lookup (strip_out port ++ ".in") (w1 ++ w2) = Some r -> P (rhs_port r)) ->
-  (forall port, P port -> Q (strip_out port ++ ".in")) ->
-  (forall port r, P port -> wire_lookup port (w1 ++ w2) = Some r -> P (rhs_port r)) ->
-  (forall port, P port -> wire_lookup port w2 = None) ->
-  (forall port, Q port -> wire_lookup port w1 <> None) ->
-  (forall g n conns, In (calyx_Group n conns) groups2 -> n <> g) ->
-  (forall rhs, In rhs (conds_of c) -> P (rhs_port rhs)) ->
-  (forall g0 conns reg0 rhs0, In (calyx_Group g0 conns) groups1 -> find_in conns = Some (reg0, rhs0) -> P (rhs_port rhs0)) ->
-  exec_control f width regs cells (w1 ++ w2) (groups1 ++ groups2) c = exec_control f width regs cells w1 groups1 c.
-Proof.
-  intros c f width regs cells w1 w2 groups1 groups2 P Q Pd_l Pd_r Pd_i Pd_iq Pd_w HmissP Hn Hgroups Pconds Pgroups.
-  refine (
-    (fix IHc (f : nat) (c : calyx_control) {struct f} : _ := _
-     with IHs (f : nat) (steps : list calyx_control) {struct f} : _ := _
-     for IHc) f c width regs cells w1 w2 groups1 groups2 P Q Pd_l Pd_r Pd_i Pd_iq Pd_w HmissP Hn Hgroups Pconds Pgroups).
-  - intros width0 regs0 cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 Hn0 Hgroups0 Pconds0 Pgroups0.
-    destruct f as [|f']; [cbn [exec_control]; reflexivity |].
-    destruct c as [steps | g | cond tb fb]; cbn [exec_control].
-    + apply (IHs f' steps width0 regs0 cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 Hn0 Hgroups0 (fun s Hs rhs Hin => Pconds0 rhs ltac:(cbn [conds_of]; apply in_flat_map; exists s; split; [exact Hs | exact Hin])) Pgroups0).
-    + rewrite (group_r_in_app_right f' width0 regs0 cells0 (w10 ++ w20) groups10 groups20 g). rewrite (group_r_in_wires_app_left_spec f' width0 regs0 cells0 w10 w20 groups10 g P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 Hn0 ltac:(intros rhs Hp; destruct (eval_wires_app_left_spec f' width0 regs0 cells0 w10 w20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 Hn0) as [Erh Eport]; exact (Erh rhs Hp)) Pgroups0). reflexivity. intros n conns Hn1. apply (Hgroups0 g n conns Hn1).
-    + destruct (eval_wires_app_left_spec f' width0 regs0 cells0 w10 w20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 Hn0) as [Erh Eport]. rewrite (Erh cond (Pconds0 cond ltac:(cbn [conds_of]; left; reflexivity))). destruct (Nat.eqb (eval_rhs f' width0 regs0 cells0 w10 cond) 0); [apply (IHc f' fb width0 regs0 cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 Hn0 Hgroups0 (fun rhs Hin => Pconds0 rhs ltac:(cbn [conds_of]; right; apply in_app_iff; right; exact Hin)) Pgroups0) | apply (IHc f' tb width0 regs0 cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 Hn0 Hgroups0 (fun rhs Hin => Pconds0 rhs ltac:(cbn [conds_of]; right; apply in_app_iff; left; exact Hin)) Pgroups0)].
-  - intros width0 regs0 cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 Hn0 Hgroups0 Pconds0 Pgroups0.
-    destruct f as [|f']; [cbn [exec_steps]; reflexivity |].
-    destruct steps as [|s rest]; cbn [exec_steps].
-    + reflexivity.
-    + rewrite (IHc f' s width0 regs0 cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 Hn0 Hgroups0 (fun rhs Hin => Pconds0 s (or_introl eq_refl) rhs Hin) Pgroups0).
-      apply (IHs f' rest width0 (exec_control f' width0 regs0 cells0 w10 groups10 s) cells0 w10 w20 groups10 groups20 P0 Q0 Pd_l0 Pd_r0 Pd_i0 Pd_iq0 Pd_w0 HmissP0 Hn0 Hgroups0 (fun s0 Hs0 rhs Hin => Pconds0 s0 (or_intror Hs0) rhs Hin) Pgroups0).
-Qed.
-
-
 
 Lemma a2_conn_port_a1 : forall n1 n2 port, a2_conn_port n1 n2 port -> a1_conn_port n2 port.
 Proof.
@@ -418,13 +348,13 @@ Proof.
 Qed.
 
 Lemma eval_port_mono_multi : forall f width regs cells wires port,
-  closed_port f width regs cells wires port -> forall f', f <= f' -> eval_port f width regs cells wires port = eval_port f' width regs cells wires port.
+  closed_port f width regs cells wires port -> forall f', f <= f' -> eval_port f width regs (fun _ => 0) cells wires port = eval_port f' width regs (fun _ => 0) cells wires port.
 Proof.
   intros f width regs cells wires port Hcl f' Hle.
   induction f' as [|f'' IH]; [assert (f = 0) by lia; subst; reflexivity |].
   destruct (Nat.eq_dec f (S f'')) as [He | He]; [subst; reflexivity |].
   destruct f'' as [|f''']; [exfalso; assert (f = 0) by lia; subst; simpl in Hcl; exact Hcl |].
-  transitivity (eval_port (S f''') width regs cells wires port).
+  transitivity (eval_port (S f''') width regs (fun _ => 0) cells wires port).
   - apply (IH ltac:(lia)).
   - destruct (eval_mono f''') as [_ Ep]. apply (Ep width regs cells wires port (closed_port_mono f (S f''') width regs cells wires port ltac:(lia) Hcl)).
 Qed.
@@ -464,8 +394,8 @@ Qed.
 (* regs-independence of eval: eval_rhs/eval_port never read `regs` when `cells`
    contains no std_reg cell. *)
 Lemma eval_regs_irr : forall f,
-  (forall width regs regs' cells wires rhs, (forall name, cell_prim name cells <> Some "std_reg") -> eval_rhs f width regs cells wires rhs = eval_rhs f width regs' cells wires rhs) /\
-  (forall width regs regs' cells wires port, (forall name, cell_prim name cells <> Some "std_reg") -> eval_port f width regs cells wires port = eval_port f width regs' cells wires port).
+  (forall width regs regs' cells wires rhs, (forall name, cell_prim name cells <> Some "std_reg") -> eval_rhs f width regs (fun _ => 0) cells wires rhs = eval_rhs f width regs' (fun _ => 0) cells wires rhs) /\
+  (forall width regs regs' cells wires port, (forall name, cell_prim name cells <> Some "std_reg") -> eval_port f width regs (fun _ => 0) cells wires port = eval_port f width regs' (fun _ => 0) cells wires port).
 Proof.
   induction f as [|f' [IHr IHp]].
   - split; intros; simpl; reflexivity.
@@ -475,12 +405,20 @@ Proof.
     + intros width regs regs' cells wires port Hn. simpl.
       destruct (cell_prim (strip_out port) cells) as [prim|] eqn:Hcp.
       * destruct (String.eqb prim "std_reg") eqn:E; [apply String.eqb_eq in E; subst prim; exfalso; exact (Hn (strip_out port) Hcp) |].
+        destruct (String.eqb prim "std_mult_pipe"); [reflexivity |].
         destruct (String.eqb prim "std_add"); [rewrite (IHp width regs regs' cells wires (strip_out port ++ ".left") Hn); rewrite (IHp width regs regs' cells wires (strip_out port ++ ".right") Hn); reflexivity |].
         destruct (String.eqb prim "std_sub"); [rewrite (IHp width regs regs' cells wires (strip_out port ++ ".left") Hn); rewrite (IHp width regs regs' cells wires (strip_out port ++ ".right") Hn); reflexivity |].
         destruct (String.eqb prim "std_and"); [rewrite (IHp width regs regs' cells wires (strip_out port ++ ".left") Hn); rewrite (IHp width regs regs' cells wires (strip_out port ++ ".right") Hn); reflexivity |].
         destruct (String.eqb prim "std_or"); [rewrite (IHp width regs regs' cells wires (strip_out port ++ ".left") Hn); rewrite (IHp width regs regs' cells wires (strip_out port ++ ".right") Hn); reflexivity |].
         destruct (String.eqb prim "std_xor"); [rewrite (IHp width regs regs' cells wires (strip_out port ++ ".left") Hn); rewrite (IHp width regs regs' cells wires (strip_out port ++ ".right") Hn); reflexivity |].
         destruct (String.eqb prim "std_eq"); [rewrite (IHp width regs regs' cells wires (strip_out port ++ ".left") Hn); rewrite (IHp width regs regs' cells wires (strip_out port ++ ".right") Hn); reflexivity |].
+        destruct (String.eqb prim "std_lsh"); [rewrite (IHp width regs regs' cells wires (strip_out port ++ ".left") Hn); rewrite (IHp width regs regs' cells wires (strip_out port ++ ".right") Hn); reflexivity |].
+        destruct (String.eqb prim "std_rsh"); [rewrite (IHp width regs regs' cells wires (strip_out port ++ ".left") Hn); rewrite (IHp width regs regs' cells wires (strip_out port ++ ".right") Hn); reflexivity |].
+        destruct (String.eqb prim "std_lt"); [rewrite (IHp width regs regs' cells wires (strip_out port ++ ".left") Hn); rewrite (IHp width regs regs' cells wires (strip_out port ++ ".right") Hn); reflexivity |].
+        destruct (String.eqb prim "std_le"); [rewrite (IHp width regs regs' cells wires (strip_out port ++ ".left") Hn); rewrite (IHp width regs regs' cells wires (strip_out port ++ ".right") Hn); reflexivity |].
+        destruct (String.eqb prim "std_gt"); [rewrite (IHp width regs regs' cells wires (strip_out port ++ ".left") Hn); rewrite (IHp width regs regs' cells wires (strip_out port ++ ".right") Hn); reflexivity |].
+        destruct (String.eqb prim "std_ge"); [rewrite (IHp width regs regs' cells wires (strip_out port ++ ".left") Hn); rewrite (IHp width regs regs' cells wires (strip_out port ++ ".right") Hn); reflexivity |].
+        destruct (String.eqb prim "std_neq"); [rewrite (IHp width regs regs' cells wires (strip_out port ++ ".left") Hn); rewrite (IHp width regs regs' cells wires (strip_out port ++ ".right") Hn); reflexivity |].
         destruct (String.eqb prim "std_not"); [destruct (wire_lookup (strip_out port ++ ".in") wires) as [r|] eqn:Hw; [rewrite (IHr width regs regs' cells wires r Hn); reflexivity | reflexivity] |].
         destruct (String.eqb prim "std_wire"); [destruct (wire_lookup (strip_out port ++ ".in") wires) as [r|] eqn:Hw; [rewrite (IHr width regs regs' cells wires r Hn); reflexivity | reflexivity] |].
         reflexivity.
@@ -492,15 +430,17 @@ Lemma cell_prim_some_in : forall cells name p, cell_prim name cells = Some p -> 
 Proof.
   induction cells as [|c rest IH]; intros name p H; simpl in H.
   - discriminate.
-  - destruct c as [n p' w]. simpl in H. destruct (String.eqb name n) eqn:E.
-    + apply String.eqb_eq in E. subst n. inversion H; subst. exists w. left. reflexivity.
+  - destruct c as [n p' w | n p' ws]. simpl in H.
+    + destruct (String.eqb name n) eqn:E.
+      * apply String.eqb_eq in E. subst n. inversion H; subst. exists w. left. reflexivity.
+      * apply IH in H. destruct H as [w' Hw']. exists w'. right. exact Hw'.
     + apply IH in H. destruct H as [w' Hw']. exists w'. right. exact Hw'.
 Qed.
 
 Lemma binop_prim_neq_std_reg : forall op, binop_prim op <> "std_reg".
 Proof.
   intros op. unfold binop_prim.
-  destruct (String.eqb op "sub"); destruct (String.eqb op "and"); destruct (String.eqb op "or"); destruct (String.eqb op "xor"); destruct (String.eqb op "eq"); simpl; discriminate.
+  destruct (String.eqb op "sub"); destruct (String.eqb op "and"); destruct (String.eqb op "or"); destruct (String.eqb op "xor"); destruct (String.eqb op "eq"); destruct (String.eqb op "lsl"); destruct (String.eqb op "lsr"); destruct (String.eqb op "lt"); destruct (String.eqb op "le"); destruct (String.eqb op "gt"); destruct (String.eqb op "ge"); destruct (String.eqb op "neq"); simpl; discriminate.
 Qed.
 
 
@@ -510,8 +450,8 @@ Lemma eval_wires_app_left : forall f (P Q : string -> Prop),
   (forall w1 w2 port r, P port -> wire_lookup (strip_out port ++ ".in") (w1 ++ w2) = Some r -> P (rhs_port r)) ->
   (forall port, P port -> Q (strip_out port ++ ".in")) ->
   (forall w1 w2 port r, P port -> wire_lookup port (w1 ++ w2) = Some r -> P (rhs_port r)) ->
-  (forall width regs cells w1 w2 rhs, (forall p, P p -> wire_lookup p w2 = None) -> (forall p, Q p -> wire_lookup p w1 <> None) -> P (rhs_port rhs) -> eval_rhs f width regs cells (w1 ++ w2) rhs = eval_rhs f width regs cells w1 rhs) /\
-  (forall width regs cells w1 w2 port, (forall p, P p -> wire_lookup p w2 = None) -> (forall p, Q p -> wire_lookup p w1 <> None) -> P port -> eval_port f width regs cells (w1 ++ w2) port = eval_port f width regs cells w1 port).
+  (forall width regs cells w1 w2 rhs, (forall p, P p -> wire_lookup p w2 = None) -> (forall p, Q p -> wire_lookup p w1 <> None) -> P (rhs_port rhs) -> eval_rhs f width regs (fun _ => 0) cells (w1 ++ w2) rhs = eval_rhs f width regs (fun _ => 0) cells w1 rhs) /\
+  (forall width regs cells w1 w2 port, (forall p, P p -> wire_lookup p w2 = None) -> (forall p, Q p -> wire_lookup p w1 <> None) -> P port -> eval_port f width regs (fun _ => 0) cells (w1 ++ w2) port = eval_port f width regs (fun _ => 0) cells w1 port).
 Proof.
   intros f P Q Pd_l Pd_r Pd_i Pd_iq Pd_w.
   induction f as [|f' [IHr IHp]].
@@ -522,12 +462,20 @@ Proof.
     + intros width regs cells w1 w2 port HmissP Hn Hp. simpl.
       destruct (cell_prim (strip_out port) cells) as [prim|] eqn:Hcp.
       * destruct (String.eqb prim "std_reg"); [reflexivity |].
+        destruct (String.eqb prim "std_mult_pipe"); [reflexivity |].
         destruct (String.eqb prim "std_add"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP Hn (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP Hn (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
         destruct (String.eqb prim "std_sub"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP Hn (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP Hn (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
         destruct (String.eqb prim "std_and"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP Hn (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP Hn (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
         destruct (String.eqb prim "std_or"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP Hn (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP Hn (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
         destruct (String.eqb prim "std_xor"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP Hn (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP Hn (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
         destruct (String.eqb prim "std_eq"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP Hn (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP Hn (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
+        destruct (String.eqb prim "std_lsh"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP Hn (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP Hn (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
+        destruct (String.eqb prim "std_rsh"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP Hn (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP Hn (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
+        destruct (String.eqb prim "std_lt"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP Hn (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP Hn (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
+        destruct (String.eqb prim "std_le"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP Hn (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP Hn (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
+        destruct (String.eqb prim "std_gt"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP Hn (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP Hn (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
+        destruct (String.eqb prim "std_ge"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP Hn (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP Hn (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
+        destruct (String.eqb prim "std_neq"); [rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".left") HmissP Hn (Pd_l cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); rewrite (IHp width regs cells w1 w2 (strip_out port ++ ".right") HmissP Hn (Pd_r cells port Hp ltac:(intro Hc; rewrite Hcp in Hc; discriminate))); reflexivity |].
         destruct (String.eqb prim "std_not"); [destruct (wire_lookup (strip_out port ++ ".in") (w1 ++ w2)) as [r|] eqn:Hw; [destruct (wire_lookup_app_some_w1 (strip_out port ++ ".in") w1 w2 r Hw) as [Hw1 | [Hw1n Hw2]]; [simpl; rewrite Hw1; rewrite (IHr width regs cells w1 w2 r HmissP Hn (Pd_i w1 w2 port r Hp Hw)); reflexivity | exfalso; apply (Hn (strip_out port ++ ".in") (Pd_iq port Hp)); exact Hw1n] | exfalso; destruct (wire_lookup (strip_out port ++ ".in") w1) as [r1|] eqn:Hw1'; [exfalso; assert (Hc : wire_lookup (strip_out port ++ ".in") (w1 ++ w2) = Some r1) by (rewrite (wire_lookup_app (strip_out port ++ ".in") w1 w2); rewrite Hw1'; reflexivity); rewrite Hw in Hc; discriminate | apply (Hn (strip_out port ++ ".in") (Pd_iq port Hp)); exact Hw1']] |].
         destruct (String.eqb prim "std_wire"); [destruct (wire_lookup (strip_out port ++ ".in") (w1 ++ w2)) as [r|] eqn:Hw; [destruct (wire_lookup_app_some_w1 (strip_out port ++ ".in") w1 w2 r Hw) as [Hw1 | [Hw1n Hw2]]; [simpl; rewrite Hw1; rewrite (IHr width regs cells w1 w2 r HmissP Hn (Pd_i w1 w2 port r Hp Hw)); reflexivity | exfalso; apply (Hn (strip_out port ++ ".in") (Pd_iq port Hp)); exact Hw1n] | exfalso; destruct (wire_lookup (strip_out port ++ ".in") w1) as [r1|] eqn:Hw1'; [exfalso; assert (Hc : wire_lookup (strip_out port ++ ".in") (w1 ++ w2) = Some r1) by (rewrite (wire_lookup_app (strip_out port ++ ".in") w1 w2); rewrite Hw1'; reflexivity); rewrite Hw in Hc; discriminate | apply (Hn (strip_out port ++ ".in") (Pd_iq port Hp)); exact Hw1']] |].
         reflexivity.
@@ -547,12 +495,20 @@ Proof.
     + intros width regs regs' cells wires port H. simpl in *.
       destruct (cell_prim (strip_out port) cells) as [prim|] eqn:Hcp.
       * destruct (String.eqb prim "std_reg"); [exact H |].
+        destruct (String.eqb prim "std_mult_pipe"); [exact H |].
         destruct (String.eqb prim "std_add"); [destruct H as [Hl Hr]; split; [apply (IHp width regs regs' cells wires (strip_out port ++ ".left") Hl) | apply (IHp width regs regs' cells wires (strip_out port ++ ".right") Hr)] |].
         destruct (String.eqb prim "std_sub"); [destruct H as [Hl Hr]; split; [apply (IHp width regs regs' cells wires (strip_out port ++ ".left") Hl) | apply (IHp width regs regs' cells wires (strip_out port ++ ".right") Hr)] |].
         destruct (String.eqb prim "std_and"); [destruct H as [Hl Hr]; split; [apply (IHp width regs regs' cells wires (strip_out port ++ ".left") Hl) | apply (IHp width regs regs' cells wires (strip_out port ++ ".right") Hr)] |].
         destruct (String.eqb prim "std_or"); [destruct H as [Hl Hr]; split; [apply (IHp width regs regs' cells wires (strip_out port ++ ".left") Hl) | apply (IHp width regs regs' cells wires (strip_out port ++ ".right") Hr)] |].
         destruct (String.eqb prim "std_xor"); [destruct H as [Hl Hr]; split; [apply (IHp width regs regs' cells wires (strip_out port ++ ".left") Hl) | apply (IHp width regs regs' cells wires (strip_out port ++ ".right") Hr)] |].
         destruct (String.eqb prim "std_eq"); [destruct H as [Hl Hr]; split; [apply (IHp width regs regs' cells wires (strip_out port ++ ".left") Hl) | apply (IHp width regs regs' cells wires (strip_out port ++ ".right") Hr)] |].
+        destruct (String.eqb prim "std_lsh"); [destruct H as [Hl Hr]; split; [apply (IHp width regs regs' cells wires (strip_out port ++ ".left") Hl) | apply (IHp width regs regs' cells wires (strip_out port ++ ".right") Hr)] |].
+        destruct (String.eqb prim "std_rsh"); [destruct H as [Hl Hr]; split; [apply (IHp width regs regs' cells wires (strip_out port ++ ".left") Hl) | apply (IHp width regs regs' cells wires (strip_out port ++ ".right") Hr)] |].
+        destruct (String.eqb prim "std_lt"); [destruct H as [Hl Hr]; split; [apply (IHp width regs regs' cells wires (strip_out port ++ ".left") Hl) | apply (IHp width regs regs' cells wires (strip_out port ++ ".right") Hr)] |].
+        destruct (String.eqb prim "std_le"); [destruct H as [Hl Hr]; split; [apply (IHp width regs regs' cells wires (strip_out port ++ ".left") Hl) | apply (IHp width regs regs' cells wires (strip_out port ++ ".right") Hr)] |].
+        destruct (String.eqb prim "std_gt"); [destruct H as [Hl Hr]; split; [apply (IHp width regs regs' cells wires (strip_out port ++ ".left") Hl) | apply (IHp width regs regs' cells wires (strip_out port ++ ".right") Hr)] |].
+        destruct (String.eqb prim "std_ge"); [destruct H as [Hl Hr]; split; [apply (IHp width regs regs' cells wires (strip_out port ++ ".left") Hl) | apply (IHp width regs regs' cells wires (strip_out port ++ ".right") Hr)] |].
+        destruct (String.eqb prim "std_neq"); [destruct H as [Hl Hr]; split; [apply (IHp width regs regs' cells wires (strip_out port ++ ".left") Hl) | apply (IHp width regs regs' cells wires (strip_out port ++ ".right") Hr)] |].
         destruct (String.eqb prim "std_not"); [destruct (wire_lookup (strip_out port ++ ".in") wires) as [r|] eqn:Hw; [apply (IHr width regs regs' cells wires r H) | exact H] |].
         destruct (String.eqb prim "std_wire"); [destruct (wire_lookup (strip_out port ++ ".in") wires) as [r|] eqn:Hw; [apply (IHr width regs regs' cells wires r H) | exact H] |].
         exact H.
@@ -668,12 +624,20 @@ with reads_port_in (S : string -> Prop) (fuel width : nat) (cells : list calyx_c
       match cell_prim base cells with
       | Some prim =>
           if String.eqb prim "std_reg" then S base
+          else if String.eqb prim "std_mult_pipe" then True
           else if String.eqb prim "std_add" then reads_port_in S f width cells wires (base ++ ".left") /\ reads_port_in S f width cells wires (base ++ ".right")
           else if String.eqb prim "std_sub" then reads_port_in S f width cells wires (base ++ ".left") /\ reads_port_in S f width cells wires (base ++ ".right")
           else if String.eqb prim "std_and" then reads_port_in S f width cells wires (base ++ ".left") /\ reads_port_in S f width cells wires (base ++ ".right")
           else if String.eqb prim "std_or" then reads_port_in S f width cells wires (base ++ ".left") /\ reads_port_in S f width cells wires (base ++ ".right")
           else if String.eqb prim "std_xor" then reads_port_in S f width cells wires (base ++ ".left") /\ reads_port_in S f width cells wires (base ++ ".right")
           else if String.eqb prim "std_eq" then reads_port_in S f width cells wires (base ++ ".left") /\ reads_port_in S f width cells wires (base ++ ".right")
+          else if String.eqb prim "std_lsh" then reads_port_in S f width cells wires (base ++ ".left") /\ reads_port_in S f width cells wires (base ++ ".right")
+          else if String.eqb prim "std_rsh" then reads_port_in S f width cells wires (base ++ ".left") /\ reads_port_in S f width cells wires (base ++ ".right")
+          else if String.eqb prim "std_lt" then reads_port_in S f width cells wires (base ++ ".left") /\ reads_port_in S f width cells wires (base ++ ".right")
+          else if String.eqb prim "std_le" then reads_port_in S f width cells wires (base ++ ".left") /\ reads_port_in S f width cells wires (base ++ ".right")
+          else if String.eqb prim "std_gt" then reads_port_in S f width cells wires (base ++ ".left") /\ reads_port_in S f width cells wires (base ++ ".right")
+          else if String.eqb prim "std_ge" then reads_port_in S f width cells wires (base ++ ".left") /\ reads_port_in S f width cells wires (base ++ ".right")
+          else if String.eqb prim "std_neq" then reads_port_in S f width cells wires (base ++ ".left") /\ reads_port_in S f width cells wires (base ++ ".right")
           else if String.eqb prim "std_not" then
             match wire_lookup (base ++ ".in") wires with Some r => reads_rhs_in S f width cells wires r | None => True end
           else if String.eqb prim "std_wire" then
@@ -688,8 +652,8 @@ with reads_port_in (S : string -> Prop) (fuel width : nat) (cells : list calyx_c
   end.
 
 Lemma eval_regs_congr_set : forall f,
-  (forall width R1 R2 cells wires rhs S, reads_rhs_in S f width cells wires rhs -> (forall r, cell_prim r cells = Some "std_reg" -> S r -> R1 r = R2 r) -> eval_rhs f width R1 cells wires rhs = eval_rhs f width R2 cells wires rhs) /\
-  (forall width R1 R2 cells wires port S, reads_port_in S f width cells wires port -> (forall r, cell_prim r cells = Some "std_reg" -> S r -> R1 r = R2 r) -> eval_port f width R1 cells wires port = eval_port f width R2 cells wires port).
+  (forall width R1 R2 cells wires rhs S, reads_rhs_in S f width cells wires rhs -> (forall r, cell_prim r cells = Some "std_reg" -> S r -> R1 r = R2 r) -> eval_rhs f width R1 (fun _ => 0) cells wires rhs = eval_rhs f width R2 (fun _ => 0) cells wires rhs) /\
+  (forall width R1 R2 cells wires port S, reads_port_in S f width cells wires port -> (forall r, cell_prim r cells = Some "std_reg" -> S r -> R1 r = R2 r) -> eval_port f width R1 (fun _ => 0) cells wires port = eval_port f width R2 (fun _ => 0) cells wires port).
 Proof.
   induction f as [|f' [IHr IHp]].
   - split; intros; simpl; reflexivity.
@@ -698,12 +662,20 @@ Proof.
     + intros width R1 R2 cells wires port S Hr Hn. simpl in *.
       destruct (cell_prim (strip_out port) cells) as [prim|] eqn:Hcp.
       * destruct (String.eqb prim "std_reg") eqn:E; [apply String.eqb_eq in E; subst prim; apply (Hn (strip_out port) Hcp Hr) |].
+        destruct (String.eqb prim "std_mult_pipe"); [reflexivity |].
         destruct (String.eqb prim "std_add"); [destruct Hr as [Hl Hrr]; rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".left") S Hl Hn); rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".right") S Hrr Hn); reflexivity |].
         destruct (String.eqb prim "std_sub"); [destruct Hr as [Hl Hrr]; rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".left") S Hl Hn); rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".right") S Hrr Hn); reflexivity |].
         destruct (String.eqb prim "std_and"); [destruct Hr as [Hl Hrr]; rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".left") S Hl Hn); rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".right") S Hrr Hn); reflexivity |].
         destruct (String.eqb prim "std_or"); [destruct Hr as [Hl Hrr]; rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".left") S Hl Hn); rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".right") S Hrr Hn); reflexivity |].
         destruct (String.eqb prim "std_xor"); [destruct Hr as [Hl Hrr]; rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".left") S Hl Hn); rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".right") S Hrr Hn); reflexivity |].
         destruct (String.eqb prim "std_eq"); [destruct Hr as [Hl Hrr]; rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".left") S Hl Hn); rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".right") S Hrr Hn); reflexivity |].
+        destruct (String.eqb prim "std_lsh"); [destruct Hr as [Hl Hrr]; rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".left") S Hl Hn); rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".right") S Hrr Hn); reflexivity |].
+        destruct (String.eqb prim "std_rsh"); [destruct Hr as [Hl Hrr]; rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".left") S Hl Hn); rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".right") S Hrr Hn); reflexivity |].
+        destruct (String.eqb prim "std_lt"); [destruct Hr as [Hl Hrr]; rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".left") S Hl Hn); rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".right") S Hrr Hn); reflexivity |].
+        destruct (String.eqb prim "std_le"); [destruct Hr as [Hl Hrr]; rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".left") S Hl Hn); rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".right") S Hrr Hn); reflexivity |].
+        destruct (String.eqb prim "std_gt"); [destruct Hr as [Hl Hrr]; rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".left") S Hl Hn); rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".right") S Hrr Hn); reflexivity |].
+        destruct (String.eqb prim "std_ge"); [destruct Hr as [Hl Hrr]; rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".left") S Hl Hn); rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".right") S Hrr Hn); reflexivity |].
+        destruct (String.eqb prim "std_neq"); [destruct Hr as [Hl Hrr]; rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".left") S Hl Hn); rewrite (IHp width R1 R2 cells wires (strip_out port ++ ".right") S Hrr Hn); reflexivity |].
         destruct (String.eqb prim "std_not"); [destruct (wire_lookup (strip_out port ++ ".in") wires) as [r|] eqn:Hw; [rewrite (IHr width R1 R2 cells wires r S Hr Hn); reflexivity | reflexivity] |].
         destruct (String.eqb prim "std_wire"); [destruct (wire_lookup (strip_out port ++ ".in") wires) as [r|] eqn:Hw; [rewrite (IHr width R1 R2 cells wires r S Hr Hn); reflexivity | reflexivity] |].
         reflexivity.
@@ -904,7 +876,7 @@ Fixpoint action_closed_ok (fuel width n : nat) (gname : string) (regs : string -
 
 Lemma eval_port_reg_std : forall f width regs cells wires r,
   cell_prim r cells = Some "std_reg" ->
-  eval_port (S f) width regs cells wires (r ++ ".out") = regs r.
+  eval_port (S f) width regs (fun _ => 0) cells wires (r ++ ".out") = regs r.
 Proof.
   intros. cbn [eval_port]. rewrite (strip_out_app r). rewrite H. cbn. reflexivity.
 Qed.
@@ -1035,7 +1007,7 @@ Qed.
 Lemma eval_port_var_no_reg_irr : forall f width regs regs' cells w v,
   cell_prim v cells = Some "std_wire" ->
   wire_lookup (v ++ ".in") w = None ->
-  eval_port (S f) width regs cells w (v ++ ".out") = eval_port (S f) width regs' cells w (v ++ ".out").
+  eval_port (S f) width regs (fun _ => 0) cells w (v ++ ".out") = eval_port (S f) width regs' (fun _ => 0) cells w (v ++ ".out").
 Proof.
   intros f width regs regs' cells w v Hcell Hnoin. cbn [eval_port]. rewrite !(strip_out_app v). rewrite Hcell. cbn. rewrite Hnoin. reflexivity.
 Qed.
@@ -1075,14 +1047,14 @@ Fixpoint action_env_ok (a : k_action) (f : nat) (width : nat) (regs : string -> 
   (cells : list calyx_cell) (w : list calyx_connection) (env : wire_env) : Prop :=
   match a with
   | KWrite reg e =>
-      (forall v, In v (action_read_vars (KWrite reg e)) -> eval_port f width regs cells w (v ++ ".out") = env v)
+      (forall v, In v (action_read_vars (KWrite reg e)) -> eval_port f width regs (fun _ => 0) cells w (v ++ ".out") = env v)
   | KAssign lhs e =>
-      (forall v, In v (action_read_vars (KAssign lhs e)) -> eval_port f width regs cells w (v ++ ".out") = env v)
+      (forall v, In v (action_read_vars (KAssign lhs e)) -> eval_port f width regs (fun _ => 0) cells w (v ++ ".out") = env v)
   | KSeq a1 a2 =>
       action_env_ok a1 f width regs cells w env /\
       action_env_ok a2 f width (fst (exec_action width a1 regs env)) cells w (snd (exec_action width a1 regs env))
   | KIf c tb fb =>
-      (forall v, In v (expr_vars c) -> eval_port f width regs cells w (v ++ ".out") = env v) /\
+      (forall v, In v (expr_vars c) -> eval_port f width regs (fun _ => 0) cells w (v ++ ".out") = env v) /\
       action_env_ok tb f width regs cells w env /\
       action_env_ok fb f width regs cells w env
   | KSkip => True
@@ -1091,6 +1063,7 @@ Fixpoint action_env_ok (a : k_action) (f : nat) (width : nat) (regs : string -> 
 
 Lemma lower_action_correct : forall (a : k_action),
   forall fuel width n gname regs env cells w,
+  (forall g0 conns, In (calyx_Group g0 conns) (lower_groups width n gname a) -> find_pipe_in conns = None) ->
   fuel >= fuel_depth (lower_control width n gname a) + 4 ->
   0 < width ->
   cells_dot_free cells = true ->
@@ -1110,31 +1083,32 @@ Lemma lower_action_correct : forall (a : k_action),
   action_conns_ok width a n gname w ->
   action_closed_ok fuel width n gname regs cells w a ->
   action_env_ok a (fuel - 2) width regs cells w env ->
-  (forall r, In r (action_regs a) -> eval_port (fuel - 2) width regs cells w (r ++ ".out") = regs r) ->
+  (forall r, In r (action_regs a) -> eval_port (fuel - 2) width regs (fun _ => 0) cells w (r ++ ".out") = regs r) ->
   fst (exec_action width a regs env) =
-    exec_control (4 * fuel) width regs cells w (lower_groups width n gname a) (lower_control width n gname a).
+    fst (exec_control (4 * fuel) width regs (fun _ => 0) cells w (lower_groups width n gname a) (lower_control width n gname a)).
 Proof.
   induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what];
-    intros fuel width n gname regs env cells w Hge Hgt Hdot Hnames Hb Hcok Hunop Hus Hnbinop Hnunop Hdf Hssa Hdisjvr Hnn Hregcell Hwire Hconns Hclosed Henvok Hreg.
+    intros fuel width n gname regs env cells w Hnopipe Hge Hgt Hdot Hnames Hb Hcok Hunop Hus Hnbinop Hnunop Hdf Hssa Hdisjvr Hnn Hregcell Hwire Hconns Hclosed Henvok Hreg.
   - (* KWrite reg e *)
     unfold lower_groups, lower_control. cbn [exec_action lower_action].
     destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd].
     simpl in Hcok. simpl in Hconns. simpl in Hclosed.
     destruct Hclosed as [Hcl [Hclvar Hregvar]].
     replace (4 * fuel) with (S (S (4 * fuel - 2))) by lia.
-      rewrite (exec_control_seq_single (4 * fuel - 2) width regs cells w (calyx_Group gname (calyx_Conn (String.append reg ".in") rhs :: calyx_Conn (String.append reg ".write_en") (calyx_Const 1 1) :: calyx_Conn (String.append gname "[done]") (calyx_Sig (String.append reg ".done")) :: nil) :: nil) (calyx_Enable gname)).
-      replace (4 * fuel - 2) with (S (4 * fuel - 3)) by lia. cbn [exec_control].
+      rewrite (exec_control_seq_single (4 * fuel - 2) width regs (fun _ => 0) cells w (calyx_Group gname (calyx_Conn (String.append reg ".in") rhs :: calyx_Conn (String.append reg ".write_en") (calyx_Const 1 1) :: calyx_Conn (String.append gname "[done]") (calyx_Sig (String.append reg ".done")) :: nil) :: nil) (calyx_Enable gname)).
+      replace (4 * fuel - 2) with (S (4 * fuel - 3)) by lia.
+      rewrite (exec_control_enable_fst (4 * fuel - 3) width regs (fun _ => 0) cells w (calyx_Group gname (calyx_Conn (String.append reg ".in") rhs :: calyx_Conn (String.append reg ".write_en") (calyx_Const 1 1) :: calyx_Conn (String.append gname "[done]") (calyx_Sig (String.append reg ".done")) :: nil) :: nil) gname).
       assert (Hlra : lower_rhs_at width n e = rhs) by (apply (lower_rhs_at_Ee width n e n1 cs rhs ccl Ee)).
       rewrite (group_r_in_single (4 * fuel - 3) width regs cells w reg rhs gname (calyx_Conn (String.append reg ".write_en") (calyx_Const 1 1) :: calyx_Conn (String.append gname "[done]") (calyx_Sig (String.append reg ".done")) :: nil)).
-      change (reg_update regs reg (eval_expr width regs env e) = reg_update regs reg (eval_rhs (4 * fuel - 3) width regs cells w rhs)).
+      change (reg_update regs reg (eval_expr width regs env e) = reg_update regs reg (eval_rhs (4 * fuel - 3) width regs (fun _ => 0) cells w rhs)).
       rewrite <- Hlra.
       assert (Hcl' : closed_rhs (S (4 * fuel - 2 - 2)) width regs cells w (lower_rhs_at width n e)).
       { apply (closed_rhs_mono (S (fuel - 2)) (S (4 * fuel - 2 - 2)) width regs cells w (lower_rhs_at width n e) ltac:(lia) Hcl). }
       assert (Hclvar' : forall v, In v (expr_vars e) -> forall f0, f0 >= 2 -> closed_port f0 width regs cells w (v ++ ".out")) by (intros v Hv f0 Hf0; apply (Hclvar v Hv f0 Hf0)).
       assert (Hregvar' : forall r, In r (expr_regs e) -> forall f0, f0 >= 2 -> closed_port f0 width regs cells w (r ++ ".out")) by (intros r Hr f0 Hf0; apply (Hregvar r Hr f0 Hf0)).
-      assert (Hev' : forall v, In v (expr_vars e) -> eval_port (4 * fuel - 2 - 2) width regs cells w (v ++ ".out") = env v).
+      assert (Hev' : forall v, In v (expr_vars e) -> eval_port (4 * fuel - 2 - 2) width regs (fun _ => 0) cells w (v ++ ".out") = env v).
       { intros v Hv. specialize (Henvok v Hv). rewrite (eval_port_mono_multi (fuel - 2) width regs cells w (v ++ ".out") (Hclvar' v Hv (fuel - 2) ltac:(lia)) (4 * fuel - 2 - 2) ltac:(lia)) in Henvok. exact Henvok. }
-      assert (Hreg' : forall r, In r (expr_regs e) -> eval_port (4 * fuel - 2 - 2) width regs cells w (r ++ ".out") = regs r).
+      assert (Hreg' : forall r, In r (expr_regs e) -> eval_port (4 * fuel - 2 - 2) width regs (fun _ => 0) cells w (r ++ ".out") = regs r).
       { intros r Hr. specialize (Hreg r Hr). rewrite (eval_port_mono_multi (fuel - 2) width regs cells w (r ++ ".out") (Hregvar' r Hr (fuel - 2) ltac:(lia)) (4 * fuel - 2 - 2) ltac:(lia)) in Hreg. exact Hreg. }
       replace (4 * fuel - 3) with (S (4 * fuel - 2 - 2)) by lia.
       rewrite (lower_expr_correct e (4 * fuel - 2 - 2) width n regs env cells w Hb Hdot Hcok Hus Hcl' Hconns Hclvar' Hregvar' Hev' Hreg').
@@ -1144,7 +1118,7 @@ Proof.
     destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd].
     simpl in Hcok. simpl in Hconns. simpl in Hclosed.
     destruct Hclosed as [Hcl [Hclvar Hregvar]].
-    replace (4 * fuel) with (S (4 * fuel - 1)) by lia. rewrite (exec_control_seq_nil (4 * fuel - 1) width regs cells w nil). reflexivity.
+    replace (4 * fuel) with (S (4 * fuel - 1)) by lia. rewrite (exec_control_seq_nil (4 * fuel - 1) width regs (fun _ => 0) cells w nil). reflexivity.
   - (* KSeq a1 a2 *)
     unfold lower_groups, lower_control. cbn [exec_action lower_action].
     destruct (lower_action width n (gname ++ "a") a1) as [N1 [[W1 G1] C1]] eqn:Ea1.
@@ -1175,19 +1149,19 @@ Proof.
     assert (Hwire1 : forall v, In v (action_vars a1) -> cell_prim v cells = Some "std_wire") by (intros v H; apply (Hwire v (action_vars_seq_l a1 a2 v H))).
     assert (Hwire2 : forall v, In v (action_vars a2) -> cell_prim v cells = Some "std_wire") by (intros v H; apply (Hwire v (action_vars_seq_r a1 a2 v H))).
     destruct Henvok as [Henvok1 Henvok2]. rewrite EE in Henvok2. cbn [fst snd] in Henvok2.
-    assert (Hreg1 : forall r, In r (action_regs a1) -> eval_port (fuel - 2) width regs cells w (r ++ ".out") = regs r) by (intros r H; apply (Hreg r (action_regs_seq_l a1 a2 r H))).
+    assert (Hreg1 : forall r, In r (action_regs a1) -> eval_port (fuel - 2) width regs (fun _ => 0) cells w (r ++ ".out") = regs r) by (intros r H; apply (Hreg r (action_regs_seq_l a1 a2 r H))).
     assert (Hge1 : fuel >= fuel_depth (lower_control width n (gname ++ "a") a1) + 4).
     { cut (fuel_depth (lower_control width n (gname ++ "a") a1) <= fuel_depth (lower_control width n gname (KSeq a1 a2))); [lia |].
       unfold lower_control. cbn [lower_action fst snd]. rewrite Ea1, Ea2. cbn [fst snd]. apply fuel_depth_seq_append_le. }
     assert (Hge2 : fuel >= fuel_depth (lower_control width N1 (gname ++ "b") a2) + 4).
     { cut (fuel_depth (lower_control width N1 (gname ++ "b") a2) <= fuel_depth (lower_control width n gname (KSeq a1 a2))); [lia |].
       unfold lower_control. cbn [lower_action fst snd]. rewrite Ea1, Ea2. cbn [fst snd]. apply fuel_depth_seq_append_le_r. }
-    specialize (IHa1 fuel width n (gname ++ "a") regs env cells w Hge1 Hgt Hdot Hnames Hb1 Hcok1 Hunop Hus1 Hnbinop1 Hnunop1 Hdf1 Hssa1 Hdisjvr1 Hnn1 Hregcell1 Hwire1 Hconns1 Hclosed1 Henvok1 Hreg1).
+    specialize (IHa1 fuel width n (gname ++ "a") regs env cells w (lower_groups_find_pipe_in_none width n (gname ++ "a") a1) Hge1 Hgt Hdot Hnames Hb1 Hcok1 Hunop Hus1 Hnbinop1 Hnunop1 Hdf1 Hssa1 Hdisjvr1 Hnn1 Hregcell1 Hwire1 Hconns1 Hclosed1 Henvok1 Hreg1).
 
-    assert (Hreg2 : forall r, In r (action_regs a2) -> eval_port (fuel - 2) width R1 cells w (r ++ ".out") = R1 r).
+    assert (Hreg2 : forall r, In r (action_regs a2) -> eval_port (fuel - 2) width R1 (fun _ => 0) cells w (r ++ ".out") = R1 r).
     { intros r Hr. replace (fuel - 2) with (S (fuel - 3)) by lia. apply (eval_port_reg_std (fuel - 3) width R1 cells w r (Hregcell2 r Hr)). }
     assert (Hclosed2' : action_closed_ok fuel width N1 (gname ++ "b") R1 cells w a2) by (apply (action_closed_ok_regs_irr fuel width N1 (gname ++ "b") regs R1 cells w a2 Hclosed2)).
-    specialize (IHa2 fuel width N1 (gname ++ "b") R1 E1 cells w Hge2 Hgt Hdot Hnames Hb2 Hcok2 Hunop Hus2 Hnbinop2 Hnunop2 Hdf2 Hssa2 Hdisjvr2 Hnn2 Hregcell2 Hwire2 Hconns2 Hclosed2' Henvok2 Hreg2).
+    specialize (IHa2 fuel width N1 (gname ++ "b") R1 E1 cells w (lower_groups_find_pipe_in_none width N1 (gname ++ "b") a2) Hge2 Hgt Hdot Hnames Hb2 Hcok2 Hunop Hus2 Hnbinop2 Hnunop2 Hdf2 Hssa2 Hdisjvr2 Hnn2 Hregcell2 Hwire2 Hconns2 Hclosed2' Henvok2 Hreg2).
     (* fst *)
       assert (Hg1 : lower_groups width n (gname ++ "a") a1 = G1) by (unfold lower_groups; cbn [lower_action]; rewrite Ea1; reflexivity).
       assert (Hc1 : lower_control width n (gname ++ "a") a1 = C1) by (unfold lower_control; cbn [lower_action]; rewrite Ea1; reflexivity).
@@ -1232,10 +1206,12 @@ Proof.
         assert (Hle : length (seq_steps C1) <= fuel - 4). { pose proof (length_le_list_fuel (seq_steps C1)). pose proof (list_fuel_app (seq_steps C1) (seq_steps C2)). rewrite Hlc in Hge. rewrite (fuel_depth_seq ((seq_steps C1 ++ seq_steps C2)%list)) in Hge. lia. }
         lia. }
       assert (Hff : 4 * fuel = S (S f0)) by (unfold f0; lia).
+      assert (HnopipeG12 : forall g0 conns, In (calyx_Group g0 conns) ((G1 ++ G2)%list) -> find_pipe_in conns = None).
+      { intros g0 conns Hin. apply (Hnopipe g0 conns). unfold lower_groups. cbn [lower_action fst snd]. rewrite Ea1, Ea2. cbn [fst snd]. exact Hin. }
       rewrite IHa2. rewrite HR1. rewrite Hff.
-      rewrite <- (exec_control_groups_app_right C1 (S (S f0)) width regs cells w G1 G2 Hdisj_g2).
-      rewrite <- (exec_control_groups_app_left2 C2 (S (S f0)) width (exec_control (S (S f0)) width regs cells w ((G1 ++ G2)%list) C1) cells w G1 G2 Hdisj_g1).
-      apply (exec_control_seq_compose C1 C2 d b f0 width regs cells w ((G1 ++ G2)%list) Hccd1' Hccd2' Hlen Hfuel1 Hfuel2).
+      rewrite <- (exec_control_groups_app_right C1 (S (S f0)) width regs cells w G1 G2 HnopipeG12 Hdisj_g2).
+      rewrite <- (exec_control_groups_app_left2 C2 (S (S f0)) width (fst (exec_control (S (S f0)) width regs (fun _ => 0) cells w ((G1 ++ G2)%list) C1)) cells w G1 G2 HnopipeG12 Hdisj_g1).
+      apply (exec_control_seq_compose C1 C2 d b f0 width regs cells w ((G1 ++ G2)%list) HnopipeG12 Hccd1' Hccd2' Hlen Hfuel1 Hfuel2).
   - (* KIf c tb fb *)
     unfold lower_groups, lower_control. cbn [exec_action lower_action].
     destruct (lower_expr width n c) as [nc [[gcond crhs] ccells]] eqn:Ec.
@@ -1251,8 +1227,8 @@ Proof.
     assert (Hb_c : forall op, In op (expr_binops c) -> binop_supported op) by (intros op H; apply (Hb op (in_action_binops_if_c c tb fb op H))).
     assert (Hus_c : forall op, In op (expr_unops c) -> unop_supported op) by (intros op H; apply (Hus op (in_action_unops_if_c c tb fb op H))).
     destruct Henvok as [HenvokC [HenvokT HenvokF]].
-    assert (Hev_c : forall v, In v (expr_vars c) -> eval_port (fuel - 2) width regs cells w (v ++ ".out") = env v) by (exact HenvokC).
-    assert (Hreg_c : forall r, In r (expr_regs c) -> eval_port (fuel - 2) width regs cells w (r ++ ".out") = regs r) by (intros r H; apply (Hreg r); apply (action_regs_if_c c tb fb r H)).
+    assert (Hev_c : forall v, In v (expr_vars c) -> eval_port (fuel - 2) width regs (fun _ => 0) cells w (v ++ ".out") = env v) by (exact HenvokC).
+    assert (Hreg_c : forall r, In r (expr_regs c) -> eval_port (fuel - 2) width regs (fun _ => 0) cells w (r ++ ".out") = regs r) by (intros r H; apply (Hreg r); apply (action_regs_if_c c tb fb r H)).
     (* sub-action premises for tb *)
     assert (Hb_t : forall op, In op (action_binops tb) -> binop_supported op) by (intros op H; apply (Hb op (in_action_binops_if_t c tb fb op H))).
     assert (Hb_f : forall op, In op (action_binops fb) -> binop_supported op) by (intros op H; apply (Hb op (in_action_binops_if_f c tb fb op H))).
@@ -1276,16 +1252,16 @@ Proof.
     assert (Hwire_f : forall v, In v (action_vars fb) -> cell_prim v cells = Some "std_wire") by (intros v H; apply (Hwire v (action_vars_if_f c tb fb v H))).
 
 
-    assert (Hreg_t : forall r, In r (action_regs tb) -> eval_port (fuel - 2) width regs cells w (r ++ ".out") = regs r) by (intros r H; apply (Hreg r (action_regs_if_t c tb fb r H))).
-    assert (Hreg_f : forall r, In r (action_regs fb) -> eval_port (fuel - 2) width regs cells w (r ++ ".out") = regs r) by (intros r H; apply (Hreg r (action_regs_if_f c tb fb r H))).
+    assert (Hreg_t : forall r, In r (action_regs tb) -> eval_port (fuel - 2) width regs (fun _ => 0) cells w (r ++ ".out") = regs r) by (intros r H; apply (Hreg r (action_regs_if_t c tb fb r H))).
+    assert (Hreg_f : forall r, In r (action_regs fb) -> eval_port (fuel - 2) width regs (fun _ => 0) cells w (r ++ ".out") = regs r) by (intros r H; apply (Hreg r (action_regs_if_f c tb fb r H))).
     assert (Hge_t : fuel >= fuel_depth (lower_control width nc (gname ++ "t") tb) + 4).
     { cut (fuel_depth (lower_control width nc (gname ++ "t") tb) <= fuel_depth (lower_control width n gname (KIf c tb fb))); [lia |].
       unfold lower_control. cbn [lower_action fst snd]. rewrite Ec, Et, Ef. cbn [fst snd fuel_depth]. lia. }
     assert (Hge_f : fuel >= fuel_depth (lower_control width nt (gname ++ "f") fb) + 4).
     { cut (fuel_depth (lower_control width nt (gname ++ "f") fb) <= fuel_depth (lower_control width n gname (KIf c tb fb))); [lia |].
       unfold lower_control. cbn [lower_action fst snd]. rewrite Ec, Et, Ef. cbn [fst snd fuel_depth]. lia. }
-    specialize (IHtb fuel width nc (gname ++ "t") regs env cells w Hge_t Hgt Hdot Hnames Hb_t Hcok_t Hunop Hus_t Hnbinop_t Hnunop_t Hdf_t Hssa_t Hdisjvr_t Hnn_t Hregcell_t Hwire_t Hconns_t Hclosed_t HenvokT Hreg_t).
-    specialize (IHfb fuel width nt (gname ++ "f") regs env cells w Hge_f Hgt Hdot Hnames Hb_f Hcok_f Hunop Hus_f Hnbinop_f Hnunop_f Hdf_f Hssa_f Hdisjvr_f Hnn_f Hregcell_f Hwire_f Hconns_f Hclosed_f HenvokF Hreg_f).
+    specialize (IHtb fuel width nc (gname ++ "t") regs env cells w (lower_groups_find_pipe_in_none width nc (gname ++ "t") tb) Hge_t Hgt Hdot Hnames Hb_t Hcok_t Hunop Hus_t Hnbinop_t Hnunop_t Hdf_t Hssa_t Hdisjvr_t Hnn_t Hregcell_t Hwire_t Hconns_t Hclosed_t HenvokT Hreg_t).
+    specialize (IHfb fuel width nt (gname ++ "f") regs env cells w (lower_groups_find_pipe_in_none width nt (gname ++ "f") fb) Hge_f Hgt Hdot Hnames Hb_f Hcok_f Hunop Hus_f Hnbinop_f Hnunop_f Hdf_f Hssa_f Hdisjvr_f Hnn_f Hregcell_f Hwire_f Hconns_f Hclosed_f HenvokF Hreg_f).
     assert (Hg1 : lower_groups width nc (gname ++ "t") tb = G1) by (unfold lower_groups; cbn [lower_action]; rewrite Et; reflexivity).
     assert (Hc1 : lower_control width nc (gname ++ "t") tb = C1) by (unfold lower_control; cbn [lower_action]; rewrite Et; reflexivity).
     assert (Hg2 : lower_groups width nt (gname ++ "f") fb = G2) by (unfold lower_groups; cbn [lower_action]; rewrite Ef; reflexivity).
@@ -1296,11 +1272,11 @@ Proof.
     { apply (closed_rhs_mono (S (fuel - 2)) (S (4 * fuel - 2)) width regs cells w (lower_rhs_at width n c) ltac:(lia) Hcl_c). }
     assert (Hclvar_c' : forall v, In v (expr_vars c) -> forall f0, f0 >= 2 -> closed_port f0 width regs cells w (v ++ ".out")) by (intros v Hv f0 Hf0; apply (Hclvar_c v Hv f0 Hf0)).
     assert (Hregvar_c' : forall r, In r (expr_regs c) -> forall f0, f0 >= 2 -> closed_port f0 width regs cells w (r ++ ".out")) by (intros r Hr f0 Hf0; apply (Hregvar_c r Hr f0 Hf0)).
-    assert (Hev_c' : forall v, In v (expr_vars c) -> eval_port (4 * fuel - 2) width regs cells w (v ++ ".out") = env v).
+    assert (Hev_c' : forall v, In v (expr_vars c) -> eval_port (4 * fuel - 2) width regs (fun _ => 0) cells w (v ++ ".out") = env v).
     { intros v Hv. specialize (Hev_c v Hv). rewrite (eval_port_mono_multi (fuel - 2) width regs cells w (v ++ ".out") (Hclvar_c' v Hv (fuel - 2) ltac:(lia)) (4 * fuel - 2) ltac:(lia)) in Hev_c. exact Hev_c. }
-    assert (Hreg_c' : forall r, In r (expr_regs c) -> eval_port (4 * fuel - 2) width regs cells w (r ++ ".out") = regs r).
+    assert (Hreg_c' : forall r, In r (expr_regs c) -> eval_port (4 * fuel - 2) width regs (fun _ => 0) cells w (r ++ ".out") = regs r).
     { intros r Hr. specialize (Hreg_c r Hr). rewrite (eval_port_mono_multi (fuel - 2) width regs cells w (r ++ ".out") (Hregvar_c' r Hr (fuel - 2) ltac:(lia)) (4 * fuel - 2) ltac:(lia)) in Hreg_c. exact Hreg_c. }
-    assert (Hevalc : eval_rhs (4 * fuel - 1) width regs cells w (lower_rhs_at width n c) = eval_expr width regs env c).
+    assert (Hevalc : eval_rhs (4 * fuel - 1) width regs (fun _ => 0) cells w (lower_rhs_at width n c) = eval_expr width regs env c).
     { replace (4 * fuel - 1) with (S (4 * fuel - 2)) by lia. apply (lower_expr_correct c (4 * fuel - 2) width n regs env cells w Hb_c Hdot Hcok_c Hus_c Hcl_c' Hconns_c Hclvar_c' Hregvar_c' Hev_c' Hreg_c'). }
     (* closedness for branches at combined groups *)
     set (d := Nat.max (fuel_depth C1) (fuel_depth C2)). set (b := S (fuel - 2)).
@@ -1329,24 +1305,26 @@ Proof.
       rewrite Hk in Hge. lia. }
     assert (Hfuel_t : b + d + 2 + fuel_depth C1 <= 4 * fuel - 1) by (unfold b, d; lia).
     assert (Hfuel_f : b + d + 2 + fuel_depth C2 <= 4 * fuel - 1) by (unfold b, d; lia).
+    assert (HnopipeG12 : forall g0 conns, In (calyx_Group g0 conns) ((G1 ++ G2)%list) -> find_pipe_in conns = None).
+    { intros g0 conns Hin. apply (Hnopipe g0 conns). unfold lower_groups. cbn [lower_action fst snd]. rewrite Ec, Et, Ef. cbn [fst snd]. exact Hin. }
     replace (4 * fuel) with (S (4 * fuel - 1)) by lia. cbn [exec_control fst].
     rewrite <- (lower_rhs_at_Ee width n c nc gcond crhs ccells Ec).
     rewrite Hevalc.
     case_eq (Nat.eqb (eval_expr width regs env c) 0); intros Econd.
     * (* cond = 0: take fb *)
       rewrite IHfb.
-      rewrite <- (exec_control_groups_app_left2 C2 (4 * fuel) width regs cells w G1 G2 Hdisj_g1).
-      rewrite <- (exec_control_mono_multi C2 d b (4 * fuel - 1) width regs cells w ((G1 ++ G2)%list) Hfuel_f Hccd_f' (4 * fuel) ltac:(lia)).
+      rewrite <- (exec_control_groups_app_left2 C2 (4 * fuel) width regs cells w G1 G2 HnopipeG12 Hdisj_g1).
+      rewrite <- (exec_control_mono_multi C2 d b (4 * fuel - 1) width regs cells w ((G1 ++ G2)%list) HnopipeG12 Hfuel_f Hccd_f' (4 * fuel) ltac:(lia)).
       reflexivity.
     * (* cond <> 0: take tb *)
       rewrite IHtb.
-      rewrite <- (exec_control_groups_app_right C1 (4 * fuel) width regs cells w G1 G2 Hdisj_g2).
-      rewrite <- (exec_control_mono_multi C1 d b (4 * fuel - 1) width regs cells w ((G1 ++ G2)%list) Hfuel_t Hccd_t' (4 * fuel) ltac:(lia)).
+      rewrite <- (exec_control_groups_app_right C1 (4 * fuel) width regs cells w G1 G2 HnopipeG12 Hdisj_g2).
+      rewrite <- (exec_control_mono_multi C1 d b (4 * fuel - 1) width regs cells w ((G1 ++ G2)%list) HnopipeG12 Hfuel_t Hccd_t' (4 * fuel) ltac:(lia)).
       reflexivity.
   - (* KSkip *)
-    unfold lower_groups, lower_control. cbn [exec_action lower_action fst snd]. assert (Hf : 4 * fuel = S (4 * fuel - 1)) by lia; rewrite Hf; rewrite (exec_control_seq_nil (4 * fuel - 1) width regs cells w nil); reflexivity.
+    unfold lower_groups, lower_control. cbn [exec_action lower_action fst snd]. assert (Hf : 4 * fuel = S (4 * fuel - 1)) by lia; rewrite Hf; rewrite (exec_control_seq_nil (4 * fuel - 1) width regs (fun _ => 0) cells w nil); reflexivity.
   - (* KUnsupported *)
-    unfold lower_groups, lower_control. cbn [exec_action lower_action fst snd]. assert (Hf : 4 * fuel = S (4 * fuel - 1)) by lia; rewrite Hf; rewrite (exec_control_seq_nil (4 * fuel - 1) width regs cells w nil); reflexivity.
+    unfold lower_groups, lower_control. cbn [exec_action lower_action fst snd]. assert (Hf : 4 * fuel = S (4 * fuel - 1)) by lia; rewrite Hf; rewrite (exec_control_seq_nil (4 * fuel - 1) width regs (fun _ => 0) cells w nil); reflexivity.
 Qed.
 
 
@@ -1798,7 +1776,7 @@ Lemma closed_port_binop_suff : forall op f width regs cells wires c,
   closed_port (S f) width regs cells wires (c ++ ".out").
 Proof.
   intros op f width regs cells wires c Hb H Hl Hr.
-  destruct Hb as [E | [E | [E | [E | [E | E]]]]]; subst op.
+  destruct Hb as [E | [E | [E | [E | [E | [E | [E | [E | [E | [E | [E | [E | E]]]]]]]]]]]]; subst op.
   all: unfold closed_port; rewrite (strip_out_app c); fold closed_port; rewrite H; simpl; split; assumption.
 Qed.
 
@@ -2727,13 +2705,16 @@ Qed.
 Lemma cell_prim_dedup_none : forall name cells, cell_prim name cells = None -> cell_prim name (dedup_cells cells) = None.
 Proof.
   intros name cells. revert name.
-  induction cells as [|[n p w] rest IH]; intros name H; simpl in H.
+  induction cells as [|[n p w | n p ws] rest IH]; intros name H; simpl in H.
   - reflexivity.
   - destruct (String.eqb name n) eqn:E; simpl in H.
     + discriminate.
     + cbn [dedup_cells]. destruct (cell_named n rest) eqn:Cn.
       * apply (IH name). exact H.
       * cbn [cell_prim]. rewrite E. apply (IH name). exact H.
+  - cbn [dedup_cells]. destruct (cell_named n rest) eqn:Cn.
+    * apply (IH name). exact H.
+    * cbn [cell_prim]. apply (IH name). exact H.
 Qed.
 
 Lemma cell_prim_reg_cells_none : forall name width regs,
@@ -2750,11 +2731,12 @@ Qed.
 
 Lemma cell_named_true : forall name cells, cell_named name cells = true -> exists p w, In (calyx_Cell name p w) cells.
 Proof.
-  intros name cells. induction cells as [|[n p w] rest IH]; simpl; intros H.
+  intros name cells. induction cells as [|[n p w | n p ws] rest IH]; simpl; intros H.
   - discriminate.
   - destruct (String.eqb name n) eqn:E.
     + exists p. exists w. left. apply (proj1 (String.eqb_eq name n)) in E. rewrite E. reflexivity.
     + apply IH in H. destruct H as [p' [w' H]]. exists p'. exists w'. right. exact H.
+  - apply IH in H. destruct H as [p' [w' H]]. exists p'. exists w'. right. exact H.
 Qed.
 
 
@@ -2773,13 +2755,16 @@ Lemma cell_prim_in_some : forall name cells p w,
   (forall n' p' w', In (calyx_Cell n' p' w') cells -> n' = name -> p' = p) ->
   cell_prim name cells = Some p.
 Proof.
-  induction cells as [|[n p0 w0] rest IH]; simpl; intros p w Hin Hsame.
+  induction cells as [|[n p0 w0 | n p0 ws0] rest IH]; simpl; intros p w Hin Hsame.
   - inversion Hin.
   - destruct Hin as [Hin | Hin].
     + injection Hin as Hn Hp Hw. subst n p0 w0. destruct (String.eqb name name) eqn:E; [reflexivity | pose proof (string_eqb_refl name) as Hr; congruence].
     + destruct (String.eqb name n) eqn:E.
       * apply String.eqb_eq in E. subst n. destruct (String.eqb name name) eqn:E'; [f_equal; apply (Hsame name p0 w0 (or_introl eq_refl) eq_refl) | pose proof (string_eqb_refl name) as Hr; congruence].
       * apply (IH p w Hin). intros n' p' w' Hin' Hn'. apply (Hsame n' p' w' (or_intror Hin') Hn').
+  - destruct Hin as [Hin | Hin].
+    * inversion Hin.
+    * apply (IH p w Hin). intros n' p' w' Hin' Hn'. apply (Hsame n' p' w' (or_intror Hin') Hn').
 Qed.
 
 Lemma cell_prim_dedup_some : forall name cells p,
@@ -2788,7 +2773,7 @@ Lemma cell_prim_dedup_some : forall name cells p,
   cell_prim name (dedup_cells cells) = Some p.
 Proof.
   intros name cells. revert name.
-  induction cells as [|[n p0 w0] rest IH]; intros name p Hprim Hsame; simpl in *.
+  induction cells as [|[n p0 w0 | n p0 ws0] rest IH]; intros name p Hprim Hsame; simpl in *.
   - discriminate.
   - destruct (String.eqb name n) eqn:E.
     + injection Hprim as Hp. subst p0.
@@ -2801,6 +2786,9 @@ Proof.
     + destruct (cell_named n rest) eqn:Cn.
       * apply (IH name p). exact Hprim. intros n' p' w' Hin Hn'. apply (Hsame n' p' w' (or_intror Hin) Hn').
       * simpl. rewrite E. apply (IH name p). exact Hprim. intros n' p' w' Hin Hn'. apply (Hsame n' p' w' (or_intror Hin) Hn').
+  - destruct (cell_named n rest) eqn:Cn.
+    * apply (IH name p). exact Hprim. intros n' p' w' Hin Hn'. apply (Hsame n' p' w' (or_intror Hin) Hn').
+    * simpl. apply (IH name p). exact Hprim. intros n' p' w' Hin Hn'. apply (Hsame n' p' w' (or_intror Hin) Hn').
 Qed.
 
 Lemma cells_fresh_dedup : forall width n e cells, cells_fresh width n e cells -> cells_fresh width n e (dedup_cells cells).
@@ -2901,7 +2889,7 @@ Qed.
 Lemma eval_port_wire_none : forall fuel width regs cells wires v,
   cell_prim v cells = Some "std_wire" ->
   wire_lookup (v ++ ".in") wires = None ->
-  eval_port (S fuel) width regs cells wires (v ++ ".out") = 0.
+  eval_port (S fuel) width regs (fun _ => 0) cells wires (v ++ ".out") = 0.
 Proof.
   intros. cbn [eval_port]. rewrite strip_out_app. rewrite H. simpl. rewrite H0. reflexivity.
 Qed.
@@ -2989,22 +2977,22 @@ Lemma kalyx_semantic_correctness : forall (d : k_design) (regs : string -> nat),
   action_conns_ok (k_width d) (k_body d) 0 "update" (kalyx_wires d) ->
   action_closed_ok 16 (k_width d) 0 "update" regs (kalyx_cells d) (kalyx_wires d) (k_body d) ->
   action_env_ok (k_body d) (16 - 2) (k_width d) regs (kalyx_cells d) (kalyx_wires d) empty_env ->
-  (forall r, In r (action_regs (k_body d)) -> eval_port 14 (k_width d) regs (kalyx_cells d) (kalyx_wires d) (r ++ ".out") = regs r) ->
+  (forall r, In r (action_regs (k_body d)) -> eval_port 14 (k_width d) regs (fun _ => 0) (kalyx_cells d) (kalyx_wires d) (r ++ ".out") = regs r) ->
   control_closed_depth2 2 (S (16 - 2)) (k_width d) regs (kalyx_cells d) (kalyx_wires d) (kalyx_groups d) (schedule_to_control d) ->
   calyx_next_from (k_width d) (kalyx_compile d) regs = fst (exec_action (k_width d) (k_body d) regs empty_env).
 Proof.
   intros d regs Hgn Hfd Hgt Hdot Hnames Hbs Hcok Hinv Hus Hnb Hnu Hdf Hssa Hdisjvr Hnn Hregcell Hwire Hconns Hclosed Henvok Hreg Hccd.
-  change (exec_control fuel (k_width d) regs (kalyx_cells d) (kalyx_wires d) (kalyx_groups d) (schedule_to_control d) = fst (exec_action (k_width d) (k_body d) regs empty_env)).
+  change (fst (exec_control fuel (k_width d) regs (fun _ => 0) (kalyx_cells d) (kalyx_wires d) (kalyx_groups d) (schedule_to_control d)) = fst (exec_action (k_width d) (k_body d) regs empty_env)).
   unfold kalyx_groups, schedule_to_control, kalyx_wires.
   unfold kalyx_wires in Hconns, Hclosed, Hreg, Hccd.
   destruct (lower_action (k_width d) 0 "update" (k_body d)) as [n' [[ws gs] cs]] eqn:E. cbn [fst snd].
   unfold kalyx_groups, schedule_to_control in Hccd. rewrite E in Hccd. cbn [fst snd] in Hccd.
   unfold kalyx_wires in Henvok. rewrite E in Henvok. cbn [fst snd] in Henvok.
   symmetry.
-  transitivity (exec_control (4 * 16) (k_width d) regs (kalyx_cells d) ws gs cs).
+  transitivity (fst (exec_control (4 * 16) (k_width d) regs (fun _ => 0) (kalyx_cells d) ws gs cs)).
   - rewrite <- (lower_groups_of_action (k_width d) 0 "update" (k_body d) n' ws gs cs E).
     rewrite <- (lower_control_of_action (k_width d) 0 "update" (k_body d) n' ws gs cs E).
-    apply (lower_action_correct (k_body d) 16 (k_width d) 0 "update" regs empty_env (kalyx_cells d) ws).
+    apply (lower_action_correct (k_body d) 16 (k_width d) 0 "update" regs empty_env (kalyx_cells d) ws (lower_groups_find_pipe_in_none (k_width d) 0 "update" (k_body d))).
   + exact Hfd.
   + exact Hgt.
   + exact Hdot.
@@ -3026,7 +3014,9 @@ Proof.
   + exact Henvok.
   + exact Hreg.
   - symmetry.
-    apply (exec_control_mono_multi cs 2 (S (16 - 2)) 32 (k_width d) regs (kalyx_cells d) ws gs).
+    assert (Hnopipe_gs : forall g0 conns, In (calyx_Group g0 conns) gs -> find_pipe_in conns = None).
+    { intros g0 conns Hin. apply (lower_groups_find_pipe_in_none (k_width d) 0 "update" (k_body d) g0 conns). rewrite (lower_groups_of_action (k_width d) 0 "update" (k_body d) n' ws gs cs E). exact Hin. }
+    apply (exec_control_mono_multi cs 2 (S (16 - 2)) 32 (k_width d) regs (kalyx_cells d) ws gs Hnopipe_gs).
     + change (S (16 - 2) + 2 + 2 + fuel_depth cs <= 32).
       rewrite (lower_control_of_action (k_width d) 0 "update" (k_body d) n' ws gs cs E) in Hfd. lia.
     + exact Hccd.

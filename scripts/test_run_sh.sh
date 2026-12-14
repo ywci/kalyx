@@ -18,22 +18,22 @@ cd "$sandbox"
 # Fake sources that must survive clean/release.
 mkdir -p src tests scripts conf
 cp "$ROOT/scripts/check_coq.sh" "$sandbox/scripts/check_coq.sh"
-touch README.md wip_semantic_correctness.v conf/kalyx.toml
+touch README.md KalyxSemanticCorrectness.v conf/kalyx.toml
 
 seed_generated() {
   mkdir -p _build/default/src/ocaml/bin third_party/koika .venv dist \
            __pycache__ src/__pycache__
   touch _build/default/src/ocaml/bin/kalyx_main.exe third_party/koika/x \
         .venv/y dist/z .env old.tar.gz __pycache__/c src/__pycache__/c \
-        wip_semantic_correctness.vo wip_semantic_correctness.vok \
-        wip_semantic_correctness.vos wip_semantic_correctness.glob \
-        .wip_semantic_correctness.aux .lia.cache .nia.cache
+        KalyxSemanticCorrectness.vo KalyxSemanticCorrectness.vok \
+        KalyxSemanticCorrectness.vos KalyxSemanticCorrectness.glob \
+        .KalyxSemanticCorrectness.aux .lia.cache .nia.cache
 }
 
 seed_generated
 ./run.sh clean >/dev/null
 left="$(ls -A | sort | tr '\n' ' ')"
-want="README.md conf run.sh scripts src tests wip_semantic_correctness.v"
+want="KalyxSemanticCorrectness.v README.md conf run.sh scripts src tests"
 if [ "$left" = "$want " ]; then
   note_ok "clean removes generated files and keeps the sources"
 else
@@ -49,20 +49,17 @@ seed_generated
 ./run.sh release 20000101 >/dev/null
 tarball="dist/kalyx-20000101.tar.gz"
 [ -f "$tarball" ] || note_fail "release did not create $tarball"
-if tar tzf "$tarball" | grep -qE 'wip_semantic_correctness\.vo|\.lia\.cache|_build/|third_party/'; then
+if tar tzf "$tarball" | grep -qE 'KalyxSemanticCorrectness\.vo|\.lia\.cache|_build/|third_party/'; then
   note_fail "release tarball contains generated artifacts"
 else
   note_ok "release tarball excludes generated artifacts"
 fi
-if tar tzf "$tarball" | grep -q './wip_semantic_correctness.v'; then
+if tar tzf "$tarball" | grep -q './KalyxSemanticCorrectness.v'; then
   note_ok "release tarball includes the tracked .v source"
 else
   note_fail "release tarball missing the .v source"
 fi
 
-# --- guard paths: every command fails clearly when its tool is missing -------
-# (A sanitized PATH/HOME makes these deterministic on machines where the
-#  toolchain IS installed: no dune/coqchk/calyx and no ~/.cargo, ~/.local.)
 guard_env() { env PATH="/usr/bin:/bin" HOME="$sandbox/fakehome" "$@"; }
 mkdir -p "$sandbox/fakehome"
 

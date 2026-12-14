@@ -1,5 +1,7 @@
 # Kalyx
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A formally verified compiler from **Kōika** to **Calyx**. Kōika designs (written
 in the Kōika frontend DSL) are type-checked, desugared to a small source action
 language, lowered to a Calyx component.
@@ -27,7 +29,7 @@ Kōika Frontend DSL ({{ … }})
 | `./run.sh test [-v]`    | full suite: lint + unit + golden + completeness + CLI + config + install + run.sh |
 | `./run.sh examples [n]` | emit Calyx for every (or one) registered design                                   |
 | `./run.sh check-coq`    | coqchk + Print Assumptions (rejects Axiom/Admitted)                               |
-| `./run.sh verify-isir`  | InterScope: Coq theorem-proving + model checking (16 designs)                     |
+| `./run.sh verify-isir`  | InterScope: Coq theorem-proving + model checking (18 designs)                     |
 | `./run.sh verify-calyx` | calyx type-check + compile to synthesizable Verilog                               |
 | `./run.sh verify`       | full verification (static + test + check-coq + verify-isir + verify-calyx)        |
 | `./run.sh clean`        | remove all generated files                                                        |
@@ -40,6 +42,8 @@ Kōika Frontend DSL ({{ … }})
 |-------------------------------------------|-------------------------------------------------------------------|
 | `counter`, `alu`                          | `KConst`, `KRead`, `KBinop(add)`, `KWrite`                        |
 | `subdemo`, `anddemo`, `ordemo`, `xordemo` | `KBinop(sub/and/or/xor)` → `std_sub`/`std_and`/`std_or`/`std_xor` |
+| `nesteddemo`                              | nested binop expression — `add (add r 1) 2`                       |
+| `tworeg`                                  | two registers (`ra`, `rb`), two binops in a `KSeq`                |
 | `toggle`                                  | `KIf` (conditional control)                                       |
 | `invert`                                  | `KUnop(not)`                                                      |
 | `fromkoika`                               | real Kōika DSL: `write0` with a constant                          |
@@ -48,11 +52,50 @@ Kōika Frontend DSL ({{ … }})
 | `dsladd`                                  | real Kōika DSL: `write0` + `read0` + binop `+`                    |
 | `dslseq`                                  | real Kōika DSL: sequential writes (`;`)                           |
 | `dslif`                                   | real Kōika DSL: `if` with an `==` condition                       |
+| `shiftdemo`                               | real Kōika DSL: `<<` (`Lsl` → `std_lsh`)                          |
+| `dsllt`                                  | real Kōika DSL: `if` with `<` (unsigned `lt`)                     |
+
+## 🔢 Supported operators
+
+Kalyx lowers a fixed subset of the Kōika bit-vector operators. Anything outside
+this set is desugared to a loud `__UNSUPPORTED__*` marker (never silently
+miscompiled to the wrong operation).
+
+Supported (Kōika operator → Calyx primitive):
+
+- `+` (`Plus`) → `std_add`
+- `-` (`Minus`) → `std_sub`
+- `&&` (`And`) → `std_and`
+- `||` (`Or`) → `std_or`
+- `^` (`Xor`) → `std_xor`
+- `==` (`Eq`) → `std_eq`
+- `!` (`Not`) → `std_not`
+- `<<` (`Lsl`) → `std_lsh`
+- `>>` (`Lsr`) → `std_rsh`
+- `<` (`Compare false cLt`) → `std_lt`
+- `<=` (`Compare false cLe`) → `std_le`
+- `>` (`Compare false cGt`) → `std_gt`
+- `>=` (`Compare false cGe`) → `std_ge`
+- `!=` (`Eq true`) → `std_neq`
+- `++` (`Concat sz1 sz2`) → `add (lsl a sz2) b` (desugared to existing operators, width-preserving)
+- `a[b]` (`Sel`) → `and (lsr a b) 1`
+- `a[b:+c]` (`IndexedSlice`) → `and (lsr a b) (2^c - 1)`
+- `zeroExtend(a, w)` (`ZExtL`) → `a` (identity, high bits already zero)
+- static `Slice` → `and (lsr a off) (2^w - 1)`
+- `sext(a, w)` (`SExt`) → `sub a (lsl (lsr a (sz-1)) sz)` (sign-extension via MSB)
+- `*` (`Mul`) → bit-serial shift-add `sum_i and (lsl a i) (sub 0 (lsr b i))` (correct, `sz2`-fold cells)
+- `>>>` (`Asr`) → `add (lsr a b) (and (sub 0 (lsr a (sz-1))) (lsl (sub (lsl 1 b) 1) (sub sz b)))` (arithmetic shift via sign-fill)
+- `<s <=s >s >=s` (signed `Compare`) → unsigned compare of `xor a (lsl 1 (sz-1))` (XOR-bias sign flip)
+
+Desugared to `__UNSUPPORTED__*`: the struct/array conversions
+`ignore` / `pack` / `unpack` (they need a recursive `k_expr`), and the
+internal/lowered operators `Repeat` / `ZExtR` / `SliceSubst` / `Lowered`,
+plus `fail` / `pass` / `magic` / `Bind` / `ExternalCall` / `InternalCall`.
 
 ## ⚙️ Settings
 
 Project configuration lives in `conf/kalyx.toml`.
 
-## 📜 License
+## 📄 License
 
 Kalyx is distributed under the MIT License. See [LICENSE](LICENSE) for the full text.

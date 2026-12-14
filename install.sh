@@ -34,6 +34,7 @@ eval "$("$ROOT/scripts/read_conf")"
 
 COQ_VERSION="${KALYX_TOOLCHAIN_COQ:-8.18.0}"
 OCAML_VERSION="${KALYX_TOOLCHAIN_OCAML:-4.14.2}"
+DUNE_VERSION="${KALYX_TOOLCHAIN_DUNE:-3.19.0}"
 GITHUB_PREFIX="${KALYX_MIRROR_GITHUB_PREFIX:-}"
 PYPI_INDEX="${KALYX_MIRROR_PYPI_INDEX:-}"
 SYSTEM_PYTHON3="$(command -v python3)"
@@ -297,11 +298,11 @@ esac
 
 log_info "Installing Coq $COQ_VERSION and Dune..."
 
-opam install -y --assume-depexts "coq.$COQ_VERSION" "dune=3.19.0"
+opam install -y --assume-depexts "coq.$COQ_VERSION" "dune=$DUNE_VERSION"
 
 if [ "$NO_EXTERNAL" -eq 0 ]; then
   log_info "Installing Kōika OCaml dependencies..."
-  opam install -y --assume-depexts "dune=3.19.0" base core core_unix stdio parsexp ppx_jane \
+  opam install -y --assume-depexts "dune=$DUNE_VERSION" base core core_unix stdio parsexp ppx_jane \
     ppx_deriving ppx_compare ppx_hash ppx_sexp_conv hashcons zarith
 fi
 

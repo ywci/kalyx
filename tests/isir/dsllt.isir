@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: dsllt
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: dsllt
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: dsllt_rule
+      condition: "true"
+      action:
+        - (write dsllt (ite (lt (read dsllt) 1) 1 2))
+  properties:
+    - name: dsllt_branches
+      kind: transition
+      expression:
+        kind: transition
+        rule: dsllt_rule
+        operand: (eq (read dsllt) (ite (lt (prev dsllt) 1) 1 2))
+  proof_obligations:
+    - property: dsllt_branches
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: dsllt_branches
+      engine: model_checking

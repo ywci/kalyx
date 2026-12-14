@@ -13,9 +13,9 @@ let contains (s : string) (sub : string) : bool =
 
 let () =
   let open Kalyx_exec in
-  check "registry has sixteen designs" (List.length kalyx_registry = 16);
-  check "registry names are counter, alu, subdemo, anddemo, ordemo, xordemo, nesteddemo, tworeg, toggle, invert, fromkoika, seqdemo, assigndemo, dsladd, dslseq, dslif"
-    (List.map fst kalyx_registry = ["counter"; "alu"; "subdemo"; "anddemo"; "ordemo"; "xordemo"; "nesteddemo"; "tworeg"; "toggle"; "invert"; "fromkoika"; "seqdemo"; "assigndemo"; "dsladd"; "dslseq"; "dslif"]);
+  check "registry has eighteen designs" (List.length kalyx_registry = 18);
+  check "registry names are counter, alu, subdemo, anddemo, ordemo, xordemo, nesteddemo, tworeg, toggle, invert, fromkoika, seqdemo, assigndemo, dsladd, dslseq, dslif, shiftdemo, dsllt"
+    (List.map fst kalyx_registry = ["counter"; "alu"; "subdemo"; "anddemo"; "ordemo"; "xordemo"; "nesteddemo"; "tworeg"; "toggle"; "invert"; "fromkoika"; "seqdemo"; "assigndemo"; "dsladd"; "dslseq"; "dslif"; "shiftdemo"; "dsllt"]);
   check "registry keys match component names"
     (List.for_all (fun (n, Calyx_Component (cn, _, _, _, _)) -> String.equal n cn) kalyx_registry);
 
@@ -414,6 +414,44 @@ let () =
    | [ Calyx_Conn ("add.left", Calyx_Sig "r.out"); Calyx_Conn ("add.right", Calyx_Const (32, 1)) ] ->
        check "unknown binop wires correct" true
    | _ -> check "unknown binop wires correct" false);
+
+  (* Logical shifts: lsl/lsr lower to std_lsh/std_rsh (not the add fallback). *)
+  let shiftl = { k_name = "shiftl"; k_width = 32; k_regs = ["r"]; k_init = (fun _ -> 0);
+                 k_body = KWrite ("r", KBinop ("lsl", KRead "r", KConst 1)) } in
+  let Calyx_Component (_, shlcells, shlwires, _, _) = kalyx_compile shiftl in
+  check "lsl lowers to lsh/std_lsh"
+    (List.mem (Calyx_Cell ("lsh", "std_lsh", 32)) shlcells && List.length shlcells = 2);
+  (match shlwires with
+   | [ Calyx_Conn ("lsh.left", Calyx_Sig "r.out"); Calyx_Conn ("lsh.right", Calyx_Const (32, 1)) ] ->
+       check "lsl wires correct" true
+   | _ -> check "lsl wires correct" false);
+
+  let shiftr = { k_name = "shiftr"; k_width = 32; k_regs = ["r"]; k_init = (fun _ -> 0);
+                 k_body = KWrite ("r", KBinop ("lsr", KRead "r", KConst 1)) } in
+  let Calyx_Component (_, shrcells, shrwires, _, _) = kalyx_compile shiftr in
+  check "lsr lowers to rsh/std_rsh"
+    (List.mem (Calyx_Cell ("rsh", "std_rsh", 32)) shrcells && List.length shrcells = 2);
+  (match shrwires with
+   | [ Calyx_Conn ("rsh.left", Calyx_Sig "r.out"); Calyx_Conn ("rsh.right", Calyx_Const (32, 1)) ] ->
+       check "lsr wires correct" true
+   | _ -> check "lsr wires correct" false);
+
+  (* Comparisons: lt/le/gt/ge lower to std_lt/std_le/std_gt/std_ge (1-bit out). *)
+  let check_cmp name cell comp =
+    let d = { k_name = name; k_width = 32; k_regs = ["r"]; k_init = (fun _ -> 0);
+              k_body = KWrite ("r", KBinop (name, KRead "r", KConst 1)) } in
+    let Calyx_Component (_, ccells, cwires, _, _) = kalyx_compile d in
+    check (name ^ " lowers to " ^ cell ^ "/" ^ comp)
+      (List.mem (Calyx_Cell (cell, comp, 32)) ccells && List.length ccells = 2);
+    (match cwires with
+     | [ Calyx_Conn (l, Calyx_Sig "r.out"); Calyx_Conn (r, Calyx_Const (32, 1)) ] ->
+         check (name ^ " wires correct") (l = cell ^ ".left" && r = cell ^ ".right")
+     | _ -> check (name ^ " wires correct") false) in
+  check_cmp "lt" "lt" "std_lt";
+  check_cmp "le" "le" "std_le";
+  check_cmp "gt" "gt" "std_gt";
+  check_cmp "ge" "ge" "std_ge";
+  check_cmp "neq" "neq" "std_neq";
 
   (* unsup_expr : r := <unsupported> — marker cell + loud zero-width constant *)
   let unsup_expr = { k_name = "unsup_expr"; k_width = 32; k_regs = ["r"]; k_init = (fun _ -> 0);

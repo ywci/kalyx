@@ -12,7 +12,7 @@ From Kalyx Require Import designs.counter designs.alu designs.subdemo
   designs.anddemo designs.ordemo designs.xordemo designs.nesteddemo
   designs.tworeg designs.toggle designs.invert designs.fromkoika
   designs.seqdemo designs.assigndemo designs.dsladd designs.dslseq
-  designs.dslif.
+  designs.dslif designs.shiftdemo designs.dsllt.
 
 (* Keep `2^width` symbolic: `Nat.pow`/`Nat.mul` unfold to exponential recursion. *)
 Opaque Nat.pow Nat.mul.
@@ -123,4 +123,27 @@ Proof.
   end.
   rewrite hlit.
   destruct (Nat.eqb (regs "r") 0); reflexivity.
+Qed.
+
+Lemma shiftdemo_semantic : forall regs,
+  calyx_next_from 32 (kalyx_compile shiftdemo) regs =
+  fst (exec_action 32 (k_body shiftdemo) regs empty_env).
+Proof.
+  intro regs. unfold calyx_next_from, kalyx_compile, kalyx_wires, kalyx_groups, schedule_to_control, shiftdemo.
+  simpl. reflexivity.
+Qed.
+
+Lemma dsllt_semantic : forall regs,
+  calyx_next_from 32 (kalyx_compile dsllt) regs =
+  fst (exec_action 32 (k_body dsllt) regs empty_env).
+Proof.
+  intro regs. unfold calyx_next_from, kalyx_compile, kalyx_wires, kalyx_groups, schedule_to_control, dsllt.
+  simpl. rewrite strip_out_r, strip_in_r.
+  match goal with
+  | [ |- context[Vect.Bits.to_nat ?lit] ] =>
+      let h := fresh "hlit" in
+      assert (h : Vect.Bits.to_nat lit = 1) by (compute; reflexivity)
+  end.
+  rewrite hlit.
+  destruct (Nat.ltb (regs "r") 1); reflexivity.
 Qed.

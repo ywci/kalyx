@@ -24,6 +24,13 @@ Fixpoint eval_expr (width : nat) (regs : string -> nat) (env : wire_env) (e : k_
       else if String.eqb op "or" then Nat.lor lv rv
       else if String.eqb op "xor" then Nat.lxor lv rv
       else if String.eqb op "eq" then if Nat.eqb lv rv then 1 else 0
+      else if String.eqb op "lsl" then Nat.modulo (Nat.shiftl lv rv) m
+      else if String.eqb op "lsr" then Nat.shiftr lv rv
+      else if String.eqb op "lt" then if Nat.ltb lv rv then 1 else 0
+      else if String.eqb op "le" then if Nat.leb lv rv then 1 else 0
+      else if String.eqb op "gt" then if Nat.ltb rv lv then 1 else 0
+      else if String.eqb op "ge" then if Nat.leb rv lv then 1 else 0
+      else if String.eqb op "neq" then if Nat.eqb lv rv then 0 else 1
       else 0
   | KUnop op e =>
       if String.eqb op "not"
@@ -55,6 +62,114 @@ Definition empty_env : wire_env := fun _ => 0.
 Definition design_next (d : k_design) : string -> nat :=
   fst (exec_action (k_width d) (k_body d) (k_init d) empty_env).
 
+(* ---- multi-cycle: one clock step + the N-cycle trace ---- *)
+
+(* One clock step from an arbitrary register state.  For single-cycle designs
+   this is exactly design_next; pipelined primitives (std_mult_pipe) will make
+   the step depend on a per-cycle state, which is the follow-up. *)
+Definition exec_step (d : k_design) (regs : string -> nat) : string -> nat :=
+  fst (exec_action (k_width d) (k_body d) regs empty_env).
+
+(* The register state after n clock cycles.  design_run d 1 = design_next d. *)
+Fixpoint design_run (d : k_design) (n : nat) : string -> nat :=
+  match n with
+  | 0 => k_init d
+  | S n' => exec_step d (design_run d n')
+  end.
+
+Lemma design_run_0 : forall d, design_run d 0 = k_init d.
+Proof. reflexivity. Qed.
+
+Lemma design_run_1 : forall d, design_run d 1 = design_next d.
+Proof. intros. reflexivity. Qed.
+
+Lemma design_run_S : forall d n, design_run d (S n) = exec_step d (design_run d n).
+Proof. reflexivity. Qed.
+
+(* Re-seed a design with a new initial register state (same body/width/regs). *)
+Definition set_init (d : k_design) (init : string -> nat) : k_design :=
+  {| k_name := k_name d; k_width := k_width d; k_regs := k_regs d; k_init := init; k_body := k_body d |}.
+
+(* The trace composes: running n+m cycles equals running n then m more. *)
+Lemma design_run_add : forall d n m,
+  design_run d (n + m) = design_run (set_init d (design_run d n)) m.
+Proof.
+  intros d n m. revert d n. induction m as [| m' IH]; intros d n.
+  - rewrite Nat.add_0_r. reflexivity.
+  - rewrite Nat.add_succ_r. rewrite !design_run_S.
+    unfold set_init, exec_step. rewrite IH. reflexivity.
+Qed.
+
+(* ---- multi-cycle pipeline-shift ---- *)
+
+(* The std_mult_pipe pipeline: three internal stage registers.  Advancing one
+   cycle shifts the product left * right into ._internal_0, and each stage
+   shifts down, so ._internal_2 (the `out` port's source) holds the product
+   from two cycles ago. *)
+Definition pipe_shift (base : string) (prod : nat) (pipe : string -> nat) : string -> nat :=
+  fun r => if String.eqb r (String.append base "._internal_0") then prod
+           else if String.eqb r (String.append base "._internal_1") then pipe (String.append base "._internal_0")
+           else if String.eqb r (String.append base "._internal_2") then pipe (String.append base "._internal_1")
+           else pipe r.
+
+Lemma String_eqb_append : forall base a b,
+  String.eqb (String.append base a) (String.append base b) = String.eqb a b.
+Proof.
+  induction base as [| c rest IH]; intros a b.
+  - simpl. reflexivity.
+  - simpl. rewrite Ascii.eqb_refl. rewrite IH. reflexivity.
+Qed.
+
+Lemma pipe_shift_internal_0 : forall base prod pipe,
+  pipe_shift base prod pipe (String.append base "._internal_0") = prod.
+Proof. intros. unfold pipe_shift. rewrite String.eqb_refl. reflexivity. Qed.
+
+Lemma pipe_shift_internal_1 : forall base prod pipe,
+  pipe_shift base prod pipe (String.append base "._internal_1") = pipe (String.append base "._internal_0").
+Proof.
+  intros. unfold pipe_shift.
+  rewrite (String_eqb_append base "._internal_1" "._internal_0"). simpl.
+  rewrite String.eqb_refl. reflexivity.
+Qed.
+
+Lemma pipe_shift_internal_2 : forall base prod pipe,
+  pipe_shift base prod pipe (String.append base "._internal_2") = pipe (String.append base "._internal_1").
+Proof.
+  intros. unfold pipe_shift.
+  rewrite (String_eqb_append base "._internal_2" "._internal_0"). simpl.
+  rewrite (String_eqb_append base "._internal_2" "._internal_1"). simpl.
+  rewrite String.eqb_refl. reflexivity.
+Qed.
+
+(* N-cycle iteration of the shift; prods is newest-first. *)
+Fixpoint pipe_run (base : string) (prods : list nat) (pipe : string -> nat) : string -> nat :=
+  match prods with
+  | nil => pipe
+  | p :: ps => pipe_shift base p (pipe_run base ps pipe)
+  end.
+
+(* After three cycles the oldest product has reached ._internal_2 (the out port). *)
+Lemma pipe_run_internal_2 : forall base p0 p1 p2 pipe,
+  pipe_run base (cons p0 (cons p1 (cons p2 nil))) pipe (String.append base "._internal_2") = p2.
+Proof.
+  intros. cbn [pipe_run]. rewrite pipe_shift_internal_2. rewrite pipe_shift_internal_1. rewrite pipe_shift_internal_0. reflexivity.
+Qed.
+
+(* Advance every in-flight std_mult_pipe in one cycle.  goes is the list of
+   (base, product) pairs for the primitives whose @go is asserted this cycle. *)
+Fixpoint pipe_step (goes : list (string * nat)) (pipe : string -> nat) : string -> nat :=
+  match goes with
+  | nil => pipe
+  | (base, prod) :: rest => pipe_shift base prod (pipe_step rest pipe)
+  end.
+
+Lemma pipe_step_nil : forall pipe, pipe_step nil pipe = pipe.
+Proof. reflexivity. Qed.
+
+Lemma pipe_step_cons_internal_0 : forall base prod rest pipe,
+  pipe_step ((base, prod) :: rest) pipe (String.append base "._internal_0") = prod.
+Proof. intros. cbn [pipe_step]. apply pipe_shift_internal_0. Qed.
+
 (* ---- emitted-Calxy denotation (fuel-bounded port resolution) ---- *)
 
 (* Enough fuel for the deepest supported nesting (each binary-operator level
@@ -75,19 +190,20 @@ Fixpoint cell_prim (name : string) (cells : list calyx_cell) : option string :=
   match cells with
   | nil => None
   | cons (calyx_Cell n p _) rest => if String.eqb name n then Some p else cell_prim name rest
+  | cons (calyx_CellW _ _ _) rest => cell_prim name rest
   end.
 
-Fixpoint eval_rhs (fuel : nat) (width : nat) (regs : string -> nat) (cells : list calyx_cell) (wires : list calyx_connection) (rhs : calyx_rhs) : nat :=
+Fixpoint eval_rhs (fuel : nat) (width : nat) (regs : string -> nat) (pipe_regs : string -> nat) (cells : list calyx_cell) (wires : list calyx_connection) (rhs : calyx_rhs) : nat :=
   match fuel with
   | 0 => 0
   | S f =>
       match rhs with
       | calyx_Const _ v => v
-      | calyx_Sig s => eval_port f width regs cells wires s
+      | calyx_Sig s => eval_port f width regs pipe_regs cells wires s
       end
   end
 
-with eval_port (fuel : nat) (width : nat) (regs : string -> nat) (cells : list calyx_cell) (wires : list calyx_connection) (port : string) : nat :=
+with eval_port (fuel : nat) (width : nat) (regs : string -> nat) (pipe_regs : string -> nat) (cells : list calyx_cell) (wires : list calyx_connection) (port : string) : nat :=
   match fuel with
   | 0 => 0
   | S f =>
@@ -95,45 +211,73 @@ with eval_port (fuel : nat) (width : nat) (regs : string -> nat) (cells : list c
       match cell_prim base cells with
       | Some prim =>
           if String.eqb prim "std_reg" then regs base
+          else if String.eqb prim "std_mult_pipe" then pipe_regs (String.append base "._internal_2")
           else if String.eqb prim "std_add" then
-            Nat.modulo (eval_port f width regs cells wires (String.append base ".left")
-                        + eval_port f width regs cells wires (String.append base ".right"))
+            Nat.modulo (eval_port f width regs pipe_regs cells wires (String.append base ".left")
+                        + eval_port f width regs pipe_regs cells wires (String.append base ".right"))
                        (Nat.pow 2 width)
           else if String.eqb prim "std_sub" then
-            Nat.modulo (eval_port f width regs cells wires (String.append base ".left")
+            Nat.modulo (eval_port f width regs pipe_regs cells wires (String.append base ".left")
                         + Nat.pow 2 width
-                        - eval_port f width regs cells wires (String.append base ".right"))
+                        - eval_port f width regs pipe_regs cells wires (String.append base ".right"))
                        (Nat.pow 2 width)
           else if String.eqb prim "std_and" then
-            Nat.land (eval_port f width regs cells wires (String.append base ".left"))
-                     (eval_port f width regs cells wires (String.append base ".right"))
+            Nat.land (eval_port f width regs pipe_regs cells wires (String.append base ".left"))
+                     (eval_port f width regs pipe_regs cells wires (String.append base ".right"))
           else if String.eqb prim "std_or" then
-            Nat.lor (eval_port f width regs cells wires (String.append base ".left"))
-                    (eval_port f width regs cells wires (String.append base ".right"))
+            Nat.lor (eval_port f width regs pipe_regs cells wires (String.append base ".left"))
+                    (eval_port f width regs pipe_regs cells wires (String.append base ".right"))
           else if String.eqb prim "std_xor" then
-            Nat.lxor (eval_port f width regs cells wires (String.append base ".left"))
-                     (eval_port f width regs cells wires (String.append base ".right"))
+            Nat.lxor (eval_port f width regs pipe_regs cells wires (String.append base ".left"))
+                     (eval_port f width regs pipe_regs cells wires (String.append base ".right"))
           else if String.eqb prim "std_eq" then
-            if Nat.eqb (eval_port f width regs cells wires (String.append base ".left"))
-                       (eval_port f width regs cells wires (String.append base ".right"))
+            if Nat.eqb (eval_port f width regs pipe_regs cells wires (String.append base ".left"))
+                       (eval_port f width regs pipe_regs cells wires (String.append base ".right"))
             then 1 else 0
+          else if String.eqb prim "std_lsh" then
+            Nat.modulo (Nat.shiftl (eval_port f width regs pipe_regs cells wires (String.append base ".left"))
+                                   (eval_port f width regs pipe_regs cells wires (String.append base ".right")))
+                       (Nat.pow 2 width)
+          else if String.eqb prim "std_rsh" then
+            Nat.shiftr (eval_port f width regs pipe_regs cells wires (String.append base ".left"))
+                       (eval_port f width regs pipe_regs cells wires (String.append base ".right"))
+          else if String.eqb prim "std_lt" then
+            if Nat.ltb (eval_port f width regs pipe_regs cells wires (String.append base ".left"))
+                       (eval_port f width regs pipe_regs cells wires (String.append base ".right"))
+            then 1 else 0
+          else if String.eqb prim "std_le" then
+            if Nat.leb (eval_port f width regs pipe_regs cells wires (String.append base ".left"))
+                       (eval_port f width regs pipe_regs cells wires (String.append base ".right"))
+            then 1 else 0
+          else if String.eqb prim "std_gt" then
+            if Nat.ltb (eval_port f width regs pipe_regs cells wires (String.append base ".right"))
+                       (eval_port f width regs pipe_regs cells wires (String.append base ".left"))
+            then 1 else 0
+          else if String.eqb prim "std_ge" then
+            if Nat.leb (eval_port f width regs pipe_regs cells wires (String.append base ".right"))
+                       (eval_port f width regs pipe_regs cells wires (String.append base ".left"))
+            then 1 else 0
+          else if String.eqb prim "std_neq" then
+            if Nat.eqb (eval_port f width regs pipe_regs cells wires (String.append base ".left"))
+                       (eval_port f width regs pipe_regs cells wires (String.append base ".right"))
+            then 0 else 1
           else if String.eqb prim "std_not" then
             match wire_lookup (String.append base ".in") wires with
-            | Some r => (Nat.pow 2 width - 1) - eval_rhs f width regs cells wires r
+            | Some r => (Nat.pow 2 width - 1) - eval_rhs f width regs pipe_regs cells wires r
             | None => (Nat.pow 2 width - 1)
             end
           else if String.eqb prim "std_wire" then
             match wire_lookup (String.append base ".in") wires with
-            | Some r => eval_rhs f width regs cells wires r
+            | Some r => eval_rhs f width regs pipe_regs cells wires r
             | None => 0
             end
           else 0
       | None =>
           match wire_lookup port wires with
-          | Some r => eval_rhs f width regs cells wires r
+          | Some r => eval_rhs f width regs pipe_regs cells wires r
           | None =>
               match wire_lookup (String.append base ".in") wires with
-              | Some r => eval_rhs f width regs cells wires r
+              | Some r => eval_rhs f width regs pipe_regs cells wires r
               | None => 0
               end
           end
@@ -142,6 +286,33 @@ with eval_port (fuel : nat) (width : nat) (regs : string -> nat) (cells : list c
 
 Definition strip_in (s : string) : string :=
   String.substring 0 (String.length s - 3) s.
+
+Definition strip_left (s : string) : string :=
+  String.substring 0 (String.length s - 5) s.
+
+Definition strip_right (s : string) : string :=
+  String.substring 0 (String.length s - 6) s.
+
+(* Find the `port = rhs` connection, if any. *)
+Fixpoint find_conn (port : string) (conns : list calyx_connection) : option calyx_rhs :=
+  match conns with
+  | nil => None
+  | cons (calyx_Conn lhs rhs) rest => if String.eqb lhs port then Some rhs else find_conn port rest
+  end.
+
+(* Find a std_mult_pipe @go group: a `.left` connection whose base also has a
+   `.right` connection in the same group, returning (base, left_rhs, right_rhs). *)
+Fixpoint find_pipe_in (conns : list calyx_connection) : option (string * calyx_rhs * calyx_rhs) :=
+  match conns with
+  | nil => None
+  | cons (calyx_Conn lhs rhs) rest =>
+      if String.eqb (String.substring (String.length lhs - 5) 5 lhs) ".left"
+      then match find_conn (String.append (strip_left lhs) ".right") rest with
+           | Some rrhs => Some (strip_left lhs, rhs, rrhs)
+           | None => find_pipe_in rest
+           end
+      else find_pipe_in rest
+  end.
 
 (* Find the `reg.in = rhs` connection in a group, returning (reg, rhs). *)
 Fixpoint find_in (conns : list calyx_connection) : option (string * calyx_rhs) :=
@@ -153,58 +324,97 @@ Fixpoint find_in (conns : list calyx_connection) : option (string * calyx_rhs) :
       else find_in rest
   end.
 
-Fixpoint group_r_in (fuel : nat) (width : nat) (regs : string -> nat) (cells : list calyx_cell) (wires : list calyx_connection)
+Fixpoint group_r_in (fuel : nat) (width : nat) (regs : string -> nat) (pipe_regs : string -> nat) (cells : list calyx_cell) (wires : list calyx_connection)
     (groups : list calyx_group) (gname : string) : option (string * nat) :=
   match groups with
   | nil => None
   | cons (calyx_Group n conns) rest =>
       if String.eqb n gname
       then match find_in conns with
-           | Some (reg, rhs) => Some (reg, eval_rhs fuel width regs cells wires rhs)
+           | Some (reg, rhs) => Some (reg, eval_rhs fuel width regs pipe_regs cells wires rhs)
            | None => None
            end
-      else group_r_in fuel width regs cells wires rest gname
-  | cons (calyx_CombGroup _ _) rest => group_r_in fuel width regs cells wires rest gname
+      else group_r_in fuel width regs pipe_regs cells wires rest gname
+  | cons (calyx_CombGroup _ _) rest => group_r_in fuel width regs pipe_regs cells wires rest gname
   end.
 
-Fixpoint exec_steps (fuel : nat) (width : nat) (regs : string -> nat) (cells : list calyx_cell) (wires : list calyx_connection)
-    (groups : list calyx_group) (steps : list calyx_control) : string -> nat :=
+(* Find the connections of a named group. *)
+Fixpoint find_group (gname : string) (groups : list calyx_group) : option (list calyx_connection) :=
+  match groups with
+  | nil => None
+  | cons (calyx_Group n conns) rest => if String.eqb n gname then Some conns else find_group gname rest
+  | cons (calyx_CombGroup _ _) rest => find_group gname rest
+  end.
+
+Fixpoint exec_steps (fuel : nat) (width : nat) (regs : string -> nat) (pipe_regs : string -> nat) (cells : list calyx_cell) (wires : list calyx_connection)
+    (groups : list calyx_group) (steps : list calyx_control) : (string -> nat) * (string -> nat) :=
   match fuel with
-  | 0 => regs
+  | 0 => (regs, pipe_regs)
   | S f =>
       match steps with
-      | nil => regs
-      | cons s rest => exec_steps f width (exec_control f width regs cells wires groups s) cells wires groups rest
+      | nil => (regs, pipe_regs)
+      | cons s rest =>
+          let '(r, p) := exec_control f width regs pipe_regs cells wires groups s in
+          exec_steps f width r p cells wires groups rest
       end
   end
 
-with exec_control (fuel : nat) (width : nat) (regs : string -> nat) (cells : list calyx_cell) (wires : list calyx_connection)
-    (groups : list calyx_group) (c : calyx_control) : string -> nat :=
+with exec_control (fuel : nat) (width : nat) (regs : string -> nat) (pipe_regs : string -> nat) (cells : list calyx_cell) (wires : list calyx_connection)
+    (groups : list calyx_group) (c : calyx_control) : (string -> nat) * (string -> nat) :=
   match fuel with
-  | 0 => regs
+  | 0 => (regs, pipe_regs)
   | S f =>
       match c with
-      | calyx_Seq steps => exec_steps f width regs cells wires groups steps
+      | calyx_Seq steps => exec_steps f width regs pipe_regs cells wires groups steps
       | calyx_Enable g =>
-          match group_r_in f width regs cells wires groups g with
-          | Some (reg, v) => reg_update regs reg v
-          | None => regs
+          match group_r_in f width regs pipe_regs cells wires groups g with
+          | Some (reg, v) => (reg_update regs reg v, pipe_regs)
+          | None =>
+              match find_group g groups with
+              | Some conns =>
+                  match find_pipe_in conns with
+                  | Some (base, lrhs, rrhs) =>
+                      let lv := eval_rhs f width regs pipe_regs cells wires lrhs in
+                      let rv := eval_rhs f width regs pipe_regs cells wires rrhs in
+                      (regs, pipe_shift base (Nat.modulo (lv * rv) (Nat.pow 2 width)) pipe_regs)
+                  | None => (regs, pipe_regs)
+                  end
+              | None => (regs, pipe_regs)
+              end
           end
       | calyx_If cond tb fb =>
-          if Nat.eqb (eval_rhs f width regs cells wires cond) 0
-          then exec_control f width regs cells wires groups fb
-          else exec_control f width regs cells wires groups tb
+          if Nat.eqb (eval_rhs f width regs pipe_regs cells wires cond) 0
+          then exec_control f width regs pipe_regs cells wires groups fb
+          else exec_control f width regs pipe_regs cells wires groups tb
       end
   end.
 
 Definition calyx_next_from (width : nat) (comp : calyx_component) (regs : string -> nat) : string -> nat :=
   match comp with
   | calyx_Component name cells wires groups control =>
-      exec_control fuel width regs cells wires groups control
+      fst (exec_control fuel width regs (fun _ => 0) cells wires groups control)
   end.
 
 Definition calyx_next (width : nat) (comp : calyx_component) : string -> nat :=
   calyx_next_from width comp (fun _ => 0).
+
+(* The Calyx-side N-cycle trace, mirroring design_run on the Kalyx side. *)
+Fixpoint calyx_run_from (width : nat) (comp : calyx_component) (regs : string -> nat) (n : nat) : string -> nat :=
+  match n with
+  | 0 => regs
+  | S n' => calyx_next_from width comp (calyx_run_from width comp regs n')
+  end.
+
+Definition calyx_run (width : nat) (comp : calyx_component) (n : nat) : string -> nat :=
+  calyx_run_from width comp (fun _ => 0) n.
+
+Lemma calyx_run_from_add : forall width comp regs n m,
+  calyx_run_from width comp regs (n + m) = calyx_run_from width comp (calyx_run_from width comp regs n) m.
+Proof.
+  intros width comp regs n m. revert width comp regs n. induction m as [| m' IH]; intros width comp regs n.
+  - rewrite Nat.add_0_r. reflexivity.
+  - rewrite Nat.add_succ_r. cbn [calyx_run_from]. f_equal. rewrite IH. reflexivity.
+Qed.
 
 (* Behavioral equivalence check: the emitted Calyx step equals the source action
    step pointwise on every register in the design. *)

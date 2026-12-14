@@ -8,7 +8,7 @@ From Coq Require Import Strings.String Lists.List PeanoNat NArith Lia Bool Ascii
 From Kalyx Require Import KalyxCore KalyxSource KalyxCalyxAst KalyxSemantics GeneralProof KalyxSemanticCorrectness.
 From Kalyx Require Import designs.counter designs.alu designs.subdemo designs.anddemo
   designs.ordemo designs.xordemo designs.nesteddemo designs.tworeg designs.toggle
-  designs.invert designs.fromkoika designs.seqdemo designs.dsladd designs.dslseq designs.dslif designs.assigndemo.
+  designs.invert designs.fromkoika designs.seqdemo designs.dsladd designs.dslseq designs.dslif designs.assigndemo designs.shiftdemo designs.dsllt.
 Open Scope string_scope.
 
 (* Short user names are not generated operator cell names: generated binop
@@ -29,8 +29,15 @@ Proof.
     [ apply String.eqb_eq in E5; subst;
       intro H; apply (f_equal (String.substring 0 1)) in H;
       rewrite Hr in H; vm_compute in H; discriminate
-    | (assert (Hb : binop_name op = "add") by (unfold binop_name; rewrite E1, E2, E3, E4, E5; reflexivity);
-      rewrite Hb; intro H; apply (f_equal String.length) in H; rewrite length_app, (nat_suffix_length m) in H; vm_compute in H; unfold String.length in *; lia) ].
+    | (destruct (String.eqb op "lsl") eqn:E6; [apply String.eqb_eq in E6; subst; intro H; apply (f_equal String.length) in H; rewrite length_app, (nat_suffix_length m) in H; vm_compute in H; unfold String.length in *; lia | idtac];
+       destruct (String.eqb op "lsr") eqn:E7; [apply String.eqb_eq in E7; subst; intro H; apply (f_equal String.length) in H; rewrite length_app, (nat_suffix_length m) in H; vm_compute in H; unfold String.length in *; lia | idtac];
+       destruct (String.eqb op "lt") eqn:E8; [apply String.eqb_eq in E8; subst; intro H; apply (f_equal (String.substring 0 1)) in H; rewrite Hr in H; vm_compute in H; discriminate | idtac];
+       destruct (String.eqb op "le") eqn:E9; [apply String.eqb_eq in E9; subst; intro H; apply (f_equal (String.substring 0 1)) in H; rewrite Hr in H; vm_compute in H; discriminate | idtac];
+       destruct (String.eqb op "gt") eqn:E10; [apply String.eqb_eq in E10; subst; intro H; apply (f_equal (String.substring 0 1)) in H; rewrite Hr in H; vm_compute in H; discriminate | idtac];
+       destruct (String.eqb op "ge") eqn:E11; [apply String.eqb_eq in E11; subst; intro H; apply (f_equal (String.substring 0 1)) in H; rewrite Hr in H; vm_compute in H; discriminate | idtac];
+       destruct (String.eqb op "neq") eqn:E12; [apply String.eqb_eq in E12; subst; intro H; apply (f_equal String.length) in H; rewrite length_app, (nat_suffix_length m) in H; vm_compute in H; unfold String.length in *; lia | idtac];
+       assert (Hb : binop_name op = "add") by (unfold binop_name; rewrite E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12; reflexivity);
+       rewrite Hb; intro H; apply (f_equal String.length) in H; rewrite length_app, (nat_suffix_length m) in H; vm_compute in H; unfold String.length in *; lia) ].
 Qed.
 
 Lemma not_unop_name_short : forall v, String.length v < 3 -> not_unop_name v.
@@ -46,7 +53,14 @@ Proof.
   destruct (String.eqb op "or")  eqn:E3; [apply String.eqb_eq in E3; subst; vm_compute; discriminate |].
   destruct (String.eqb op "xor") eqn:E4; [apply String.eqb_eq in E4; subst; vm_compute; discriminate |].
   destruct (String.eqb op "eq")  eqn:E5; [apply String.eqb_eq in E5; subst; vm_compute; discriminate |].
-  unfold binop_prim; rewrite E1, E2, E3, E4, E5; discriminate.
+  destruct (String.eqb op "lsl") eqn:E6; [apply String.eqb_eq in E6; subst; vm_compute; discriminate |].
+  destruct (String.eqb op "lsr") eqn:E7; [apply String.eqb_eq in E7; subst; vm_compute; discriminate |].
+  destruct (String.eqb op "lt") eqn:E8; [apply String.eqb_eq in E8; subst; vm_compute; discriminate |].
+  destruct (String.eqb op "le") eqn:E9; [apply String.eqb_eq in E9; subst; vm_compute; discriminate |].
+  destruct (String.eqb op "gt") eqn:E10; [apply String.eqb_eq in E10; subst; vm_compute; discriminate |].
+  destruct (String.eqb op "ge") eqn:E11; [apply String.eqb_eq in E11; subst; vm_compute; discriminate |].
+  destruct (String.eqb op "neq") eqn:E12; [apply String.eqb_eq in E12; subst; vm_compute; discriminate |].
+  unfold binop_prim; rewrite E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12; discriminate.
 Qed.
 
 Lemma user_names_ok : forall v, In v (cons "r" (cons "ra" (cons "rb" nil))) ->
@@ -90,7 +104,7 @@ Definition design_ok (d : k_design) (regs : string -> nat) : Prop :=
   action_closed_ok 16 (k_width d) 0 "update" regs (kalyx_cells d) (kalyx_wires d) (k_body d) /\
   control_closed_depth2 2 (S (16 - 2)) (k_width d) regs (kalyx_cells d) (kalyx_wires d) (kalyx_groups d) (schedule_to_control d) /\
   action_env_ok (k_body d) (16 - 2) (k_width d) regs (kalyx_cells d) (kalyx_wires d) empty_env /\
-  (forall r, In r (action_regs (k_body d)) -> eval_port 14 (k_width d) regs (kalyx_cells d) (kalyx_wires d) (r ++ ".out") = regs r).
+  (forall r, In r (action_regs (k_body d)) -> eval_port 14 (k_width d) regs (fun _ => 0) (kalyx_cells d) (kalyx_wires d) (r ++ ".out") = regs r).
 
 Lemma design_ok_semantic : forall (d : k_design) (regs : string -> nat),
   design_ok d regs ->
@@ -101,6 +115,27 @@ Proof.
   destruct H as [Hgn [Hfd [Hgt [Hdot [Hnames [Hb [Hcok [Hinv [Hus [Hnb [Hnu [Hdf [Hssa [Hdisjvr [Hnn [Hregcell [Hwire [Hconns [Hclosed [Hccd [Henvok Hreg]]]]]]]]]]]]]]]]]]]]].
 
   apply (kalyx_semantic_correctness d regs); assumption.
+Qed.
+
+(* The single-cycle case of the stepwise simulation: one design_run step equals
+   one calyx_run step from the design's initial register state. *)
+Lemma design_run_calyx_run_1 : forall d,
+  design_ok d (k_init d) ->
+  design_run d 1 = calyx_run_from (k_width d) (kalyx_compile d) (k_init d) 1.
+Proof.
+  intros d Hok. cbn [design_run calyx_run_from]. unfold exec_step. symmetry. apply (design_ok_semantic d (k_init d) Hok).
+Qed.
+
+(* The N-cycle stepwise simulation: design_run matches the Calyx N-cycle trace,
+   given design_ok for every reachable register state. *)
+Lemma design_run_calyx_run : forall d n,
+  (forall regs, design_ok d regs) ->
+  design_run d n = calyx_run_from (k_width d) (kalyx_compile d) (k_init d) n.
+Proof.
+  intros d n Hok. induction n as [| n' IH].
+  - cbn [design_run calyx_run_from]. reflexivity.
+  - cbn [design_run calyx_run_from]. rewrite IH. unfold exec_step. symmetry.
+    apply (design_ok_semantic d (calyx_run_from (k_width d) (kalyx_compile d) (k_init d) n')); apply Hok.
 Qed.
 
 (* ------------------------------------------------------------------ *)
@@ -133,7 +168,35 @@ Proof.
   { apply String.eqb_eq in E5. subst op. cbn [binop_name] in H.
     apply (f_equal (String.substring 0 1)) in H. rewrite substring_tm in H.
     vm_compute in H. discriminate. }
-  assert (Hb : binop_name op = "add") by (unfold binop_name; rewrite E1, E2, E3, E4, E5; reflexivity).
+  destruct (String.eqb op "lsl") eqn:E6.
+  { apply String.eqb_eq in E6. subst op. cbn [binop_name] in H.
+    apply (f_equal (String.substring 0 1)) in H. rewrite substring_tm in H.
+    vm_compute in H. discriminate. }
+  destruct (String.eqb op "lsr") eqn:E7.
+  { apply String.eqb_eq in E7. subst op. cbn [binop_name] in H.
+    apply (f_equal (String.substring 0 1)) in H. rewrite substring_tm in H.
+    vm_compute in H. discriminate. }
+  destruct (String.eqb op "lt") eqn:E8.
+  { apply String.eqb_eq in E8. subst op. cbn [binop_name] in H.
+    apply (f_equal (String.substring 0 1)) in H. rewrite substring_tm in H.
+    vm_compute in H. discriminate. }
+  destruct (String.eqb op "le") eqn:E9.
+  { apply String.eqb_eq in E9. subst op. cbn [binop_name] in H.
+    apply (f_equal (String.substring 0 1)) in H. rewrite substring_tm in H.
+    vm_compute in H. discriminate. }
+  destruct (String.eqb op "gt") eqn:E10.
+  { apply String.eqb_eq in E10. subst op. cbn [binop_name] in H.
+    apply (f_equal (String.substring 0 1)) in H. rewrite substring_tm in H.
+    vm_compute in H. discriminate. }
+  destruct (String.eqb op "ge") eqn:E11.
+  { apply String.eqb_eq in E11. subst op. cbn [binop_name] in H.
+    apply (f_equal (String.substring 0 1)) in H. rewrite substring_tm in H.
+    vm_compute in H. discriminate. }
+  destruct (String.eqb op "neq") eqn:E12.
+  { apply String.eqb_eq in E12. subst op. cbn [binop_name] in H.
+    apply (f_equal (String.substring 0 1)) in H. rewrite substring_tm in H.
+    vm_compute in H. discriminate. }
+  assert (Hb : binop_name op = "add") by (unfold binop_name; rewrite E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12; reflexivity).
   rewrite Hb in H. cbn [String.append] in H.
   apply (f_equal (String.substring 0 1)) in H. rewrite substring_tm in H.
   vm_compute in H. discriminate.
@@ -189,6 +252,13 @@ Ltac solve_class_goals :=
   | [ |- (exists op m, "xor0" = binop_name op ++ nat_suffix m) \/ _ ] => left; exists "xor"; exists 0; reflexivity
   | [ |- (exists op m, "eq"   = binop_name op ++ nat_suffix m) \/ _ ] => left; exists "eq";  exists 0; reflexivity
   | [ |- (exists op m, "add"  = binop_name op ++ nat_suffix m) \/ _ ] => left; exists "add"; exists 0; reflexivity
+  | [ |- (exists op m, "lsh"  = binop_name op ++ nat_suffix m) \/ _ ] => left; exists "lsl"; exists 0; reflexivity
+  | [ |- (exists op m, "rsh"  = binop_name op ++ nat_suffix m) \/ _ ] => left; exists "lsr"; exists 0; reflexivity
+  | [ |- (exists op m, "lt"  = binop_name op ++ nat_suffix m) \/ _ ] => left; exists "lt"; exists 0; reflexivity
+  | [ |- (exists op m, "le"  = binop_name op ++ nat_suffix m) \/ _ ] => left; exists "le"; exists 0; reflexivity
+  | [ |- (exists op m, "gt"  = binop_name op ++ nat_suffix m) \/ _ ] => left; exists "gt"; exists 0; reflexivity
+  | [ |- (exists op m, "ge"  = binop_name op ++ nat_suffix m) \/ _ ] => left; exists "ge"; exists 0; reflexivity
+  | [ |- (exists op m, "neq"  = binop_name op ++ nat_suffix m) \/ _ ] => left; exists "neq"; exists 0; reflexivity
   | [ |- _ \/ (exists m, ?n = "inv" ++ nat_suffix m) \/ _ ] => right; left; exists 0; vm_compute; reflexivity
   | [ |- _ \/ _ \/ ?p = "std_wire" \/ _ ] => right; right; left; reflexivity
   | [ |- _ \/ _ \/ _ \/ ?p = "std_reg" ] => right; right; right; reflexivity
@@ -266,6 +336,90 @@ Ltac solve_hcons dname :=
   congruence
   |   destruct (String.eqb name "add") eqn:E4;
   [ apply String.eqb_eq in E4; subst;
+  vm_compute in Hp, HIn;
+  repeat (match goal with
+          | [ H : In _ _ |- _ ] => vm_compute in H
+          | [ H : _ \/ _ |- _ ] => destruct H as [H | H]
+          | [ H : False |- _ ] => contradiction
+          end);
+  repeat (match goal with
+          | [ H : (?x, ?y, ?z) = (?a, ?b, ?c) |- _ ] => injection H; intros; subst; congruence
+          end);
+  congruence
+  |   destruct (String.eqb name "lsh") eqn:E4a;
+  [ apply String.eqb_eq in E4a; subst;
+  vm_compute in Hp, HIn;
+  repeat (match goal with
+          | [ H : In _ _ |- _ ] => vm_compute in H
+          | [ H : _ \/ _ |- _ ] => destruct H as [H | H]
+          | [ H : False |- _ ] => contradiction
+          end);
+  repeat (match goal with
+          | [ H : (?x, ?y, ?z) = (?a, ?b, ?c) |- _ ] => injection H; intros; subst; congruence
+          end);
+  congruence
+  |   destruct (String.eqb name "rsh") eqn:E4b;
+  [ apply String.eqb_eq in E4b; subst;
+  vm_compute in Hp, HIn;
+  repeat (match goal with
+          | [ H : In _ _ |- _ ] => vm_compute in H
+          | [ H : _ \/ _ |- _ ] => destruct H as [H | H]
+          | [ H : False |- _ ] => contradiction
+          end);
+  repeat (match goal with
+          | [ H : (?x, ?y, ?z) = (?a, ?b, ?c) |- _ ] => injection H; intros; subst; congruence
+          end);
+  congruence
+  |   destruct (String.eqb name "lt") eqn:E4c;
+  [ apply String.eqb_eq in E4c; subst;
+  vm_compute in Hp, HIn;
+  repeat (match goal with
+          | [ H : In _ _ |- _ ] => vm_compute in H
+          | [ H : _ \/ _ |- _ ] => destruct H as [H | H]
+          | [ H : False |- _ ] => contradiction
+          end);
+  repeat (match goal with
+          | [ H : (?x, ?y, ?z) = (?a, ?b, ?c) |- _ ] => injection H; intros; subst; congruence
+          end);
+  congruence
+  |   destruct (String.eqb name "le") eqn:E4d;
+  [ apply String.eqb_eq in E4d; subst;
+  vm_compute in Hp, HIn;
+  repeat (match goal with
+          | [ H : In _ _ |- _ ] => vm_compute in H
+          | [ H : _ \/ _ |- _ ] => destruct H as [H | H]
+          | [ H : False |- _ ] => contradiction
+          end);
+  repeat (match goal with
+          | [ H : (?x, ?y, ?z) = (?a, ?b, ?c) |- _ ] => injection H; intros; subst; congruence
+          end);
+  congruence
+  |   destruct (String.eqb name "gt") eqn:E4e;
+  [ apply String.eqb_eq in E4e; subst;
+  vm_compute in Hp, HIn;
+  repeat (match goal with
+          | [ H : In _ _ |- _ ] => vm_compute in H
+          | [ H : _ \/ _ |- _ ] => destruct H as [H | H]
+          | [ H : False |- _ ] => contradiction
+          end);
+  repeat (match goal with
+          | [ H : (?x, ?y, ?z) = (?a, ?b, ?c) |- _ ] => injection H; intros; subst; congruence
+          end);
+  congruence
+  |   destruct (String.eqb name "ge") eqn:E4f;
+  [ apply String.eqb_eq in E4f; subst;
+  vm_compute in Hp, HIn;
+  repeat (match goal with
+          | [ H : In _ _ |- _ ] => vm_compute in H
+          | [ H : _ \/ _ |- _ ] => destruct H as [H | H]
+          | [ H : False |- _ ] => contradiction
+          end);
+  repeat (match goal with
+          | [ H : (?x, ?y, ?z) = (?a, ?b, ?c) |- _ ] => injection H; intros; subst; congruence
+          end);
+  congruence
+  |   destruct (String.eqb name "neq") eqn:E4g;
+  [ apply String.eqb_eq in E4g; subst;
   vm_compute in Hp, HIn;
   repeat (match goal with
           | [ H : In _ _ |- _ ] => vm_compute in H
@@ -366,7 +520,7 @@ Ltac solve_hcons dname :=
   repeat (destruct Hin as [Hin | Hin];
     [ injection Hin as Hn'; intros; subst; vm_compute in E1; discriminate
     | idtac ]);
-  contradiction ]]]]]]]]]]].
+  contradiction ]]]]]]]]]]]]]]]]]].
 
 Ltac solve_cok dname :=
   apply (action_cells_ok_kalyx dname);
@@ -477,7 +631,7 @@ Ltac solve_design_ok dname regs :=
   intros r H; vm_compute in H;
   repeat (destruct H as [H | H];
     [ subst; match goal with
-      | [ |- eval_port ?f ?w ?R ?C ?W (?n ++ ".out") = ?R ?n ] =>
+      | [ |- eval_port ?f ?w ?R ?Pr ?C ?W (?n ++ ".out") = ?R ?n ] =>
           apply (eval_port_reg_std 13 w R C W n); vm_compute; reflexivity
       end | idtac ]); try contradiction.
 
@@ -514,6 +668,12 @@ Lemma dslseq_ok : forall regs, design_ok dslseq regs.
 Proof. intro regs. solve_design_ok dslseq regs. Qed.
 Lemma dslif_ok : forall regs, design_ok dslif regs.
 Proof. intro regs. solve_design_ok dslif regs. Qed.
+
+Lemma shiftdemo_ok : forall regs, design_ok shiftdemo regs.
+Proof. intro regs. solve_design_ok shiftdemo regs. Qed.
+
+Lemma dsllt_ok : forall regs, design_ok dsllt regs.
+Proof. intro regs. solve_design_ok dsllt regs. Qed.
 
 Lemma nesteddemo_ok : forall regs, design_ok nesteddemo regs.
 Proof. intro regs. solve_design_ok nesteddemo regs. Qed.
@@ -606,6 +766,16 @@ Lemma dslif_semantic_general : forall regs,
   calyx_next_from (k_width dslif) (kalyx_compile dslif) regs =
   fst (exec_action (k_width dslif) (k_body dslif) regs empty_env).
 Proof. intro regs. apply (design_ok_semantic dslif regs). apply (dslif_ok regs). Qed.
+
+Lemma shiftdemo_semantic_general : forall regs,
+  calyx_next_from (k_width shiftdemo) (kalyx_compile shiftdemo) regs =
+  fst (exec_action (k_width shiftdemo) (k_body shiftdemo) regs empty_env).
+Proof. intro regs. apply (design_ok_semantic shiftdemo regs). apply (shiftdemo_ok regs). Qed.
+
+Lemma dsllt_semantic_general : forall regs,
+  calyx_next_from (k_width dsllt) (kalyx_compile dsllt) regs =
+  fst (exec_action (k_width dsllt) (k_body dsllt) regs empty_env).
+Proof. intro regs. apply (design_ok_semantic dsllt regs). apply (dsllt_ok regs). Qed.
 
 Lemma nesteddemo_semantic_general : forall regs,
   calyx_next_from (k_width nesteddemo) (kalyx_compile nesteddemo) regs =

@@ -14,6 +14,9 @@ let string_of_wire = function
 let string_of_cell = function
   | Calyx_Cell (name, prim, width) ->
       "    " ^ name ^ " = " ^ prim ^ "(" ^ string_of_int width ^ ");"
+  | Calyx_CellW (name, prim, widths) ->
+      "    " ^ name ^ " = " ^ prim ^ "("
+      ^ String.concat ", " (List.map string_of_int widths) ^ ");"
 
 let string_of_group = function
   | Calyx_Group (name, conns) ->

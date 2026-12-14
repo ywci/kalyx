@@ -99,12 +99,8 @@ clean() {
   fi
   rm -rf "$ROOT/_build" "$ROOT/third_party" "$ROOT/.venv" "$ROOT/dist"
   rm -f  "$ROOT/.env" "$ROOT"/*.tar.gz
-  rm -f "$ROOT"/wip_semantic_correctness.vo \
-        "$ROOT"/wip_semantic_correctness.vok \
-        "$ROOT"/wip_semantic_correctness.vos \
-        "$ROOT"/wip_semantic_correctness.glob \
-        "$ROOT"/.wip_semantic_correctness.aux \
-        "$ROOT"/.lia.cache "$ROOT"/.nia.cache
+  find "$ROOT" \( -name '*.aux' -o -name '*.glob' -o -name '*.vos' -o -name '*.vok' -o -name '*.vo' \) -delete
+  rm -f "$ROOT"/.lia.cache "$ROOT"/.nia.cache
   find "$ROOT" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
   echo "Done. Repository is back to a pristine state (third_party/ and build artifacts removed)."
 }
@@ -115,9 +111,9 @@ cmd_release() {
   tar czf "$ROOT/dist/kalyx-$ver.tar.gz" \
     -C "$ROOT" \
     --exclude='_build' --exclude='third_party' --exclude='dist' --exclude='.git' --exclude='.env' \
-    --exclude='wip_semantic_correctness.vo' --exclude='wip_semantic_correctness.vok' \
-    --exclude='wip_semantic_correctness.vos' --exclude='wip_semantic_correctness.glob' \
-    --exclude='.wip_semantic_correctness.aux' --exclude='.lia.cache' --exclude='.nia.cache' \
+    --exclude='KalyxSemanticCorrectness.vo' --exclude='KalyxSemanticCorrectness.vok' \
+    --exclude='KalyxSemanticCorrectness.vos' --exclude='KalyxSemanticCorrectness.glob' \
+    --exclude='.KalyxSemanticCorrectness.aux' --exclude='.lia.cache' --exclude='.nia.cache' \
     .
   echo "release: $ROOT/dist/kalyx-$ver.tar.gz"
 }

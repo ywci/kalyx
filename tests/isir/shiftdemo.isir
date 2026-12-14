@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: shiftdemo
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: shiftdemo
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: shiftdemo_rule
+      condition: "true"
+      action:
+        - (write shiftdemo (add (read shiftdemo) (read shiftdemo)))
+  properties:
+    - name: shiftdemo_doubles
+      kind: transition
+      expression:
+        kind: transition
+        rule: shiftdemo_rule
+        operand: (eq (read shiftdemo) (add (prev shiftdemo) (prev shiftdemo)))
+  proof_obligations:
+    - property: shiftdemo_doubles
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: shiftdemo_doubles
+      engine: model_checking

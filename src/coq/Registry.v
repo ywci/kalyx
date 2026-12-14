@@ -5,7 +5,7 @@ From Kalyx Require Import designs.counter designs.alu designs.subdemo
   designs.anddemo designs.ordemo designs.xordemo designs.nesteddemo
   designs.tworeg designs.toggle designs.invert designs.fromkoika
   designs.seqdemo designs.assigndemo designs.dsladd designs.dslseq
-  designs.dslif.
+  designs.dslif designs.shiftdemo designs.dsllt.
 
 Definition kalyx_registry : list (string * calyx_component) :=
-  cons ("counter", kalyx_compile counter) (cons ("alu", kalyx_compile alu) (cons ("subdemo", kalyx_compile subdemo) (cons ("anddemo", kalyx_compile anddemo) (cons ("ordemo", kalyx_compile ordemo) (cons ("xordemo", kalyx_compile xordemo) (cons ("nesteddemo", kalyx_compile nesteddemo) (cons ("tworeg", kalyx_compile tworeg) (cons ("toggle", kalyx_compile toggle) (cons ("invert", kalyx_compile invert) (cons ("fromkoika", kalyx_compile fromkoika) (cons ("seqdemo", kalyx_compile seqdemo) (cons ("assigndemo", kalyx_compile assigndemo) (cons ("dsladd", kalyx_compile dsladd) (cons ("dslseq", kalyx_compile dslseq) (cons ("dslif", kalyx_compile dslif) ((nil))))))))))))))))).
+  cons ("counter", kalyx_compile counter) (cons ("alu", kalyx_compile alu) (cons ("subdemo", kalyx_compile subdemo) (cons ("anddemo", kalyx_compile anddemo) (cons ("ordemo", kalyx_compile ordemo) (cons ("xordemo", kalyx_compile xordemo) (cons ("nesteddemo", kalyx_compile nesteddemo) (cons ("tworeg", kalyx_compile tworeg) (cons ("toggle", kalyx_compile toggle) (cons ("invert", kalyx_compile invert) (cons ("fromkoika", kalyx_compile fromkoika) (cons ("seqdemo", kalyx_compile seqdemo) (cons ("assigndemo", kalyx_compile assigndemo) (cons ("dsladd", kalyx_compile dsladd) (cons ("dslseq", kalyx_compile dslseq) (cons ("dslif", kalyx_compile dslif) (cons ("shiftdemo", kalyx_compile shiftdemo) (cons ("dsllt", kalyx_compile dsllt) ((nil))))))))))))))))))).

@@ -19,6 +19,13 @@ Definition binop_name (op : string) : string :=
   else if String.eqb op "or" then "or0"
   else if String.eqb op "xor" then "xor0"
   else if String.eqb op "eq" then "eq"
+  else if String.eqb op "lsl" then "lsh"
+  else if String.eqb op "lsr" then "rsh"
+  else if String.eqb op "lt" then "lt"
+  else if String.eqb op "le" then "le"
+  else if String.eqb op "gt" then "gt"
+  else if String.eqb op "ge" then "ge"
+  else if String.eqb op "neq" then "neq"
   else "add".
 
 Definition binop_prim (op : string) : string :=
@@ -27,6 +34,13 @@ Definition binop_prim (op : string) : string :=
   else if String.eqb op "or" then "std_or"
   else if String.eqb op "xor" then "std_xor"
   else if String.eqb op "eq" then "std_eq"
+  else if String.eqb op "lsl" then "std_lsh"
+  else if String.eqb op "lsr" then "std_rsh"
+  else if String.eqb op "lt" then "std_lt"
+  else if String.eqb op "le" then "std_le"
+  else if String.eqb op "gt" then "std_gt"
+  else if String.eqb op "ge" then "std_ge"
+  else if String.eqb op "neq" then "std_neq"
   else "std_add".
 
 (* A unary per-occurrence suffix, so nested operators get distinct cell names
@@ -131,6 +145,7 @@ Fixpoint cell_named (name : string) (cells : list calyx_cell) : bool :=
   match cells with
   | nil => false
   | cons (calyx_Cell n _ _) rest => if String.eqb name n then true else cell_named name rest
+  | cons (calyx_CellW _ _ _) rest => cell_named name rest
   end.
 
 Fixpoint dedup_cells (cells : list calyx_cell) : list calyx_cell :=
@@ -139,6 +154,9 @@ Fixpoint dedup_cells (cells : list calyx_cell) : list calyx_cell :=
   | cons (calyx_Cell n p w) rest =>
       if cell_named n rest then dedup_cells rest
       else cons (calyx_Cell n p w) (dedup_cells rest)
+  | cons (calyx_CellW n p ws) rest =>
+      if cell_named n rest then dedup_cells rest
+      else cons (calyx_CellW n p ws) (dedup_cells rest)
   end.
 
 Fixpoint reg_cells (width : nat) (regs : list string) : list calyx_cell :=

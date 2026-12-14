@@ -24,7 +24,8 @@ let unsupported comp =
   let Calyx_Component (_, cells, _, _, _) = comp in
   let rec go = function
     | [] -> None
-    | Calyx_Cell (n, _, _) :: rest ->
+    | Calyx_Cell (n, _, _) :: rest
+    | Calyx_CellW (n, _, _) :: rest ->
         if String.length n >= String.length unsupported_marker
            && String.sub n 0 (String.length unsupported_marker) = unsupported_marker
         then Some n
