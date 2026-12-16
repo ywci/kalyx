@@ -6,6 +6,7 @@ Inductive k_expr :=
 | KVar (name : string) : k_expr
 | KRead (reg : string) : k_expr
 | KBinop (op : string) (l r : k_expr) : k_expr
+| KCat (sz2 : nat) (l r : k_expr) : k_expr
 | KUnop (op : string) (e : k_expr) : k_expr
 | KUnsupportedE (what : string) : k_expr.
 

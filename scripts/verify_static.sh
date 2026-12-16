@@ -34,10 +34,10 @@ else
 fi
 
 regs="$(grep -oE '"[a-z]+"' "$ROOT/src/coq/Registry.v" | tr -d '"' | sort)"
-if [ "$(printf '%s\n' "$regs" | wc -l | tr -d ' ')" -eq 18 ]; then
-  ok "registry declares 18 designs"
+if [ "$(printf '%s\n' "$regs" | wc -l | tr -d ' ')" -eq 19 ]; then
+  ok "registry declares 19 designs"
 else
-  bad "registry design count != 18"
+  bad "registry design count != 19"
 fi
 for d in $regs; do
   grep -q "Lemma ${d}_semantic" "$ROOT/src/coq/SemanticProof.v" \
@@ -81,7 +81,6 @@ else
   echo "  run.sh:  $(printf '%s' "$case_sorted" | tr '\n' ' ')" >&2
 fi
 
-# 8. check_coq.sh gates every Consistency / per-design / WellFormed main lemma
 theorems="$(sed -n '/^THEOREMS=(/,/^)$/p' "$ROOT/scripts/check_coq.sh" \
   | grep -oE '"[A-Za-z]+\.[A-Za-z0-9_]+"' | tr -d '"' | sort)"
 for lemma in $(grep -E '^Lemma ' "$ROOT/src/coq/Consistency.v" | sed 's/^Lemma \([A-Za-z0-9_]*\).*/\1/'); do

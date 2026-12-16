@@ -13,9 +13,9 @@ let contains (s : string) (sub : string) : bool =
 
 let () =
   let open Kalyx_exec in
-  check "registry has eighteen designs" (List.length kalyx_registry = 18);
-  check "registry names are counter, alu, subdemo, anddemo, ordemo, xordemo, nesteddemo, tworeg, toggle, invert, fromkoika, seqdemo, assigndemo, dsladd, dslseq, dslif, shiftdemo, dsllt"
-    (List.map fst kalyx_registry = ["counter"; "alu"; "subdemo"; "anddemo"; "ordemo"; "xordemo"; "nesteddemo"; "tworeg"; "toggle"; "invert"; "fromkoika"; "seqdemo"; "assigndemo"; "dsladd"; "dslseq"; "dslif"; "shiftdemo"; "dsllt"]);
+  check "registry has nineteen designs" (List.length kalyx_registry = 19);
+  check "registry names are counter, alu, subdemo, anddemo, ordemo, xordemo, nesteddemo, tworeg, toggle, invert, fromkoika, seqdemo, assigndemo, dsladd, dslseq, dslcat, dslif, shiftdemo, dsllt"
+    (List.map fst kalyx_registry = ["counter"; "alu"; "subdemo"; "anddemo"; "ordemo"; "xordemo"; "nesteddemo"; "tworeg"; "toggle"; "invert"; "fromkoika"; "seqdemo"; "assigndemo"; "dsladd"; "dslseq"; "dslcat"; "dslif"; "shiftdemo"; "dsllt"]);
   check "registry keys match component names"
     (List.for_all (fun (n, Calyx_Component (cn, _, _, _, _)) -> String.equal n cn) kalyx_registry);
 
@@ -259,6 +259,27 @@ let () =
                     Calyx_Conn ("r.write_en", Calyx_Const (1, 1));
                     Calyx_Conn ("updateb[done]", Calyx_Sig "r.done") ])
    | _ -> check "dslseq two-write schedule correct" false);
+
+  (* dslcat : r := ra ++ rb — concat lowers DIRECTLY to a std_cat cell. *)
+  let dslcat = List.assoc "dslcat" kalyx_registry in
+  let Calyx_Component (dcname, dccells, dcwires, dcgroups, dccontrol) = dslcat in
+  check "dslcat name" (dcname = "dslcat");
+  (match dccells with
+   | [ Calyx_Cell ("r", "std_reg", 32); Calyx_Cell ("ra", "std_reg", 32);
+       Calyx_Cell ("rb", "std_reg", 32); Calyx_CellW ("cat", "std_cat", [16; 16]) ] ->
+       check "dslcat cells: r, ra, rb regs + std_cat(16,16)" true
+   | _ -> check "dslcat cells: r, ra, rb regs + std_cat(16,16)" false);
+  (match dcwires, dcgroups, dccontrol with
+   | [ Calyx_Conn ("cat.left", Calyx_Sig "ra.out"); Calyx_Conn ("cat.right", Calyx_Sig "rb.out") ],
+     [ Calyx_Group ("update", conns) ],
+     Calyx_Seq [ Calyx_Enable "update" ] ->
+       (match conns with
+        | [ Calyx_Conn ("r.in", Calyx_Sig "cat.out");
+            Calyx_Conn ("r.write_en", Calyx_Const (1, 1));
+            Calyx_Conn ("update[done]", Calyx_Sig "r.done") ] ->
+            check "dslcat connections correct" true
+        | _ -> check "dslcat connections correct" false)
+   | _ -> check "dslcat connections correct" false);
 
   let dslif = List.assoc "dslif" kalyx_registry in
   let Calyx_Component (diname, dicells, diwires, digroups, dicontrol) = dslif in

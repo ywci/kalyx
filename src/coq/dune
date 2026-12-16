@@ -73,7 +73,8 @@
   designs/assigndemo.vo
   designs/dsladd.vo
   designs/dslseq.vo
-  designs/dslif.vo)
+  designs/dslif.vo
+  designs/dslcat.vo)
  (action
   (run %{bin:coqc} -Q . Kalyx %{prelude})))
 

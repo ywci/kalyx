@@ -277,7 +277,7 @@ Section Desugar.
     | Var m => KVar (member_name m)
     | Read _port idx => KRead (reg_name idx)
     | Binop (PrimTyped.Bits2 (PrimTyped.Concat _ sz2)) a1 a2 =>
-        KBinop "add" (KBinop "lsl" (desugar_expr a1) (KConst sz2)) (desugar_expr a2)
+        KCat sz2 (desugar_expr a1) (desugar_expr a2)
     | Binop (PrimTyped.Bits2 (PrimTyped.Mul _ sz2)) a1 a2 =>
         mul_shift_add (desugar_expr a1) (desugar_expr a2) sz2
     | Binop (PrimTyped.Bits2 (PrimTyped.Compare true c sz)) a1 a2 =>

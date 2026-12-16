@@ -1,0 +1,43 @@
+isir_version: "0.1"
+module:
+  name: dslcat
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: dslcat_r
+      kind: register
+      type: "bits<32>"
+      initial: 0
+    - name: dslcat_ra
+      kind: register
+      type: "bits<32>"
+      initial: 0
+    - name: dslcat_rb
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: dslcat_rule
+      condition: "true"
+      action:
+        - (write dslcat_r (concat (read dslcat_ra) (read dslcat_rb)))
+  properties:
+    - name: dslcat_concat
+      kind: transition
+      expression:
+        kind: transition
+        rule: dslcat_rule
+        operand: (eq (read dslcat_r) (concat (prev dslcat_ra) (prev dslcat_rb)))
+  proof_obligations:
+    - property: dslcat_concat
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: dslcat_concat
+      engine: model_checking

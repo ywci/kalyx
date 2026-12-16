@@ -3,7 +3,7 @@ From Kalyx Require Import designs.counter designs.alu designs.subdemo
   designs.anddemo designs.ordemo designs.xordemo designs.nesteddemo
   designs.tworeg designs.toggle designs.invert designs.fromkoika
   designs.seqdemo designs.assigndemo designs.dsladd designs.dslseq
-  designs.dslif.
+  designs.dslif designs.dslcat.
 From Coq Require Import Lists.List PeanoNat.
 From Coq Require Extraction.
 From Coq.extraction Require Import ExtrOcamlBasic ExtrOcamlNativeString ExtrOcamlNatInt.
@@ -29,6 +29,6 @@ Extract Constant Nat.lxor => "(lxor)".
    `semantic_check d r` (source step vs emitted-Calxy step) per design, and
    `design_next d` (one step from `k_init`, exercising the initial state). *)
 Definition design_list : list k_design :=
-  cons counter (cons alu (cons subdemo (cons anddemo (cons ordemo (cons xordemo (cons nesteddemo (cons tworeg (cons toggle (cons invert (cons fromkoika (cons seqdemo (cons assigndemo (cons dsladd (cons dslseq (cons dslif ((nil))))))))))))))))).
+  cons counter (cons alu (cons subdemo (cons anddemo (cons ordemo (cons xordemo (cons nesteddemo (cons tworeg (cons toggle (cons invert (cons fromkoika (cons seqdemo (cons assigndemo (cons dsladd (cons dslseq (cons dslif (cons dslcat (nil))))))))))))))))).
 
 Extraction "kalyx_exec.ml" kalyx_registry semantic_check design_list design_next.

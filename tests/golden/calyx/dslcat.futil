@@ -1,0 +1,21 @@
+import "primitives/core.futil";
+component dslcat<"toplevel"=1>() -> () {
+  cells {
+    r = std_reg(32);
+    ra = std_reg(32);
+    rb = std_reg(32);
+    cat = std_cat(16, 16);
+  }
+  wires {
+    cat.left = ra.out;
+    cat.right = rb.out;
+    group update {
+      r.in = cat.out;
+      r.write_en = 1'd1;
+      update[done] = r.done;
+    }
+  }
+  control {
+    seq { update; }
+  }
+}

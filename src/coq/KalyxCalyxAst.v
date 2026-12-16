@@ -13,9 +13,6 @@ Inductive calyx_connection :=
 
 Inductive calyx_cell :=
 | calyx_Cell (name prim : string) (width : nat) : calyx_cell
-(* Width-changing primitives (std_cat / std_slice / std_pad) take several
-   type parameters; [calyx_CellW] carries them all.  [calyx_Cell] stays for
-   the single-width primitives so the existing lowering/proofs are untouched. *)
 | calyx_CellW (name prim : string) (widths : list nat) : calyx_cell.
 
 Inductive calyx_group :=

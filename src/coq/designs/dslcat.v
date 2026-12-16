@@ -1,6 +1,6 @@
-(*! Kalyx | Design exercising `++` (Concat).  Concat is desugared to the existing
-    width-preserving operators `add (lsl a sz2) b`, so it needs no new primitive
-    or width-changing lowering. *)
+(*! Kalyx | Design exercising `++` (Concat).  Concat is lowered DIRECTLY to the
+    Calyx `std_cat` multi-width primitive (a `calyx_CellW` cell), not desugared
+    to `add (lsl a sz2) b`. *)
 From Coq Require Import Strings.String Lists.List.
 From Koika Require Import Frontend Interop.
 From Kalyx Require Import KalyxCore KalyxSource KalyxDesugar.
@@ -26,5 +26,5 @@ Definition dslcat : k_design :=
      k_body := desugar_action dslcat_Rf empty_Sigma dslcat_reg_name (dslcat_rules KW) |}.
 
 Lemma dslcat_cat : k_body dslcat =
-  KWrite "r" (KBinop "add" (KBinop "lsl" (KRead "ra") (KConst 16)) (KRead "rb")).
+  KWrite "r" (KCat 16 (KRead "ra") (KRead "rb")).
 Proof. vm_compute. reflexivity. Qed.

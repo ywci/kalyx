@@ -52,6 +52,8 @@ Fixpoint nat_suffix (n : nat) : string :=
   | S n' => String.append "x" (nat_suffix n')
   end.
 
+Definition cat_name (n : nat) : string := String.append "cat" (nat_suffix n).
+
 (* Lower an expression to (connections, rhs, cells) in one traversal, threading a
    counter so every operator instantiation gets a unique cell name. *)
 Fixpoint lower_expr (width : nat) (n : nat) (e : k_expr)
@@ -70,6 +72,15 @@ Fixpoint lower_expr (width : nat) (n : nat) (e : k_expr)
                       (cons (calyx_Conn (String.append c ".right") rr) nil)),
             calyx_Sig (String.append c ".out"),
             List.app (List.app ccl ccr) (cons (calyx_Cell c (binop_prim op) width) nil)))
+  | KCat sz2 l r =>
+      let c := cat_name n in
+      let '(n1, (cl, rl, ccl)) := lower_expr width (S n) l in
+      let '(n2, (cr, rr, ccr)) := lower_expr width n1 r in
+      (n2, (List.app (List.app cl cr)
+                (cons (calyx_Conn (String.append c ".left") rl)
+                      (cons (calyx_Conn (String.append c ".right") rr) nil)),
+            calyx_Sig (String.append c ".out"),
+            List.app (List.app ccl ccr) (cons (calyx_CellW c "std_cat" (cons (width - sz2) (cons sz2 nil))) nil)))
   | KUnop _op e =>
       let c := String.append "inv" (nat_suffix n) in
       let '(n1, (cs, rhs, ccs)) := lower_expr width (S n) e in
@@ -145,7 +156,7 @@ Fixpoint cell_named (name : string) (cells : list calyx_cell) : bool :=
   match cells with
   | nil => false
   | cons (calyx_Cell n _ _) rest => if String.eqb name n then true else cell_named name rest
-  | cons (calyx_CellW _ _ _) rest => cell_named name rest
+  | cons (calyx_CellW n _ _) rest => if String.eqb name n then true else cell_named name rest
   end.
 
 Fixpoint dedup_cells (cells : list calyx_cell) : list calyx_cell :=

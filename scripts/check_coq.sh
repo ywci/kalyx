@@ -53,6 +53,7 @@ THEOREMS=(
   "SemanticProof.assigndemo_semantic"
   "SemanticProof.dsladd_semantic"
   "SemanticProof.dslseq_semantic"
+  "SemanticProof.dslcat_semantic"
   "SemanticProof.dslif_semantic"
   "SemanticProof.shiftdemo_semantic"
   "SemanticProof.dsllt_semantic"

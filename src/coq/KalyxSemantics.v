@@ -32,6 +32,8 @@ Fixpoint eval_expr (width : nat) (regs : string -> nat) (env : wire_env) (e : k_
       else if String.eqb op "ge" then if Nat.leb rv lv then 1 else 0
       else if String.eqb op "neq" then if Nat.eqb lv rv then 0 else 1
       else 0
+  | KCat sz2 l r =>
+      Nat.modulo (Nat.shiftl (eval_expr width regs env l) sz2 + eval_expr width regs env r) (Nat.pow 2 width)
   | KUnop op e =>
       if String.eqb op "not"
       then (Nat.pow 2 width - 1) - eval_expr width regs env e
@@ -190,7 +192,21 @@ Fixpoint cell_prim (name : string) (cells : list calyx_cell) : option string :=
   match cells with
   | nil => None
   | cons (calyx_Cell n p _) rest => if String.eqb name n then Some p else cell_prim name rest
-  | cons (calyx_CellW _ _ _) rest => cell_prim name rest
+  | cons (calyx_CellW n p _) rest => if String.eqb name n then Some p else cell_prim name rest
+  end.
+
+(* Look up a multi-width cell's width list by name (calyx_Cell has no list). *)
+Fixpoint cell_widths (name : string) (cells : list calyx_cell) : option (list nat) :=
+  match cells with
+  | nil => None
+  | cons (calyx_Cell n _ _) rest => if String.eqb name n then None else cell_widths name rest
+  | cons (calyx_CellW n _ ws) rest => if String.eqb name n then Some ws else cell_widths name rest
+  end.
+
+Definition cat_sz2 (ws : option (list nat)) : nat :=
+  match ws with
+  | Some (cons _ (cons sz2 _)) => sz2
+  | _ => 0
   end.
 
 Fixpoint eval_rhs (fuel : nat) (width : nat) (regs : string -> nat) (pipe_regs : string -> nat) (cells : list calyx_cell) (wires : list calyx_connection) (rhs : calyx_rhs) : nat :=
@@ -212,6 +228,11 @@ with eval_port (fuel : nat) (width : nat) (regs : string -> nat) (pipe_regs : st
       | Some prim =>
           if String.eqb prim "std_reg" then regs base
           else if String.eqb prim "std_mult_pipe" then pipe_regs (String.append base "._internal_2")
+          else if String.eqb prim "std_cat" then
+            Nat.modulo (Nat.shiftl (eval_port f width regs pipe_regs cells wires (String.append base ".left"))
+                                   (cat_sz2 (cell_widths base cells))
+                        + eval_port f width regs pipe_regs cells wires (String.append base ".right"))
+                       (Nat.pow 2 width)
           else if String.eqb prim "std_add" then
             Nat.modulo (eval_port f width regs pipe_regs cells wires (String.append base ".left")
                         + eval_port f width regs pipe_regs cells wires (String.append base ".right"))

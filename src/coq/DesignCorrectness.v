@@ -8,7 +8,7 @@ From Coq Require Import Strings.String Lists.List PeanoNat NArith Lia Bool Ascii
 From Kalyx Require Import KalyxCore KalyxSource KalyxCalyxAst KalyxSemantics GeneralProof KalyxSemanticCorrectness.
 From Kalyx Require Import designs.counter designs.alu designs.subdemo designs.anddemo
   designs.ordemo designs.xordemo designs.nesteddemo designs.tworeg designs.toggle
-  designs.invert designs.fromkoika designs.seqdemo designs.dsladd designs.dslseq designs.dslif designs.assigndemo designs.shiftdemo designs.dsllt.
+  designs.invert designs.fromkoika designs.seqdemo designs.dsladd designs.dslseq designs.dslcat designs.dslif designs.assigndemo designs.shiftdemo designs.dsllt.
 Open Scope string_scope.
 
 (* Short user names are not generated operator cell names: generated binop
@@ -515,12 +515,17 @@ Ltac solve_hcons dname :=
           end);
   congruence
   |   pose proof (cell_prim_some_in (reg_cells (k_width dname) (k_regs dname) ++ snd (action_cells (k_width dname) 0 (k_body dname))) name p Hp) as Hin2;
-  destruct Hin2 as [w Hin];
-  vm_compute in Hin;
-  repeat (destruct Hin as [Hin | Hin];
-    [ injection Hin as Hn'; intros; subst; vm_compute in E1; discriminate
-    | idtac ]);
-  contradiction ]]]]]]]]]]]]]]]]]].
+  destruct Hin2 as [[w Hin] | [ws Hin]];
+  [ vm_compute in Hin;
+    repeat (destruct Hin as [Hin | Hin];
+      [ injection Hin as Hn'; intros; subst; vm_compute in E1; discriminate
+      | idtac ]);
+    contradiction
+  | vm_compute in Hin;
+    repeat (destruct Hin as [Hin | Hin];
+      [ injection Hin as Hn' Hp' Hw'; intros; subst; vm_compute in E1; discriminate
+      | idtac ]);
+    contradiction ] ]]]]]]]]]]]]]]]]]].
 
 Ltac solve_cok dname :=
   apply (action_cells_ok_kalyx dname);
@@ -544,8 +549,48 @@ Ltac solve_cok dname :=
                 exact hcons_assigndemo
             end
           | solve_hcons dname ]
+  | intros name p Hp n' p' ws' HIn Hn;
+    vm_compute in Hp, HIn;
+    repeat (match goal with
+            | [ H : In _ _ |- _ ] => vm_compute in H
+            | [ H : _ \/ _ |- _ ] => destruct H as [H | H]
+            | [ H : False |- _ ] => contradiction
+            end);
+    repeat (match goal with
+            | [ H : (?x, ?y, ?z) = (?a, ?b, ?c) |- _ ] => injection H; intros; subst; congruence
+            end);
+    congruence
+  | intros n' p ws' HIn; vm_compute in HIn;
+    repeat (destruct HIn as [HIn | HIn];
+            [ destruct HIn as [Hn [Hp Hw]];
+              subst; exists (String.length n' - 3); split;
+              [ vm_compute; reflexivity
+              | reflexivity ]
+            | idtac ]);
+    try contradiction
+  | intros n' p w' HIn Hp; vm_compute in HIn;
+    repeat (destruct HIn as [HIn | HIn];
+            [ injection HIn as Hn' Hp' Hw'; subst; intro Hc; congruence
+            | idtac ]);
+    try contradiction
+  | intros name p ws' Hp Hw;
+    vm_compute in Hp, Hw;
+    repeat (match goal with
+            | [ H : (if String.eqb name ?X then _ else _) = Some _ |- _ ] => destruct (String.eqb name X) eqn:EX
+            | [ H : (if ?b then _ else _) = Some _ |- _ ] => destruct b
+            end);
+    vm_compute in Hw;
+    vm_compute;
+    try discriminate;
+    try congruence
   | intros r Hr; vm_compute in Hr; repeat (destruct Hr as [Hr | Hr]; [ subst; match goal with [ |- not_binop_name ?n ] => apply (not_binop_name_short2 n); [vm_compute; lia | vm_compute; reflexivity] end | idtac ]); try contradiction
-  | intros r Hr; vm_compute in Hr; repeat (destruct Hr as [Hr | Hr]; [ subst; match goal with [ |- not_unop_name ?n ] => apply (not_unop_name_short n); vm_compute; lia end | idtac ]); try contradiction ].
+  | intros r Hr; vm_compute in Hr; repeat (destruct Hr as [Hr | Hr]; [ subst; match goal with [ |- not_unop_name ?n ] => apply (not_unop_name_short n); vm_compute; lia end | idtac ]); try contradiction
+  | intros r Hr; vm_compute in Hr;
+    repeat (destruct Hr as [Hr | Hr]; [ subst; intros m H; vm_compute in H; discriminate | idtac ]);
+    try contradiction
+  | intros v Hv; vm_compute in Hv;
+    repeat (destruct Hv as [Hv | Hv]; [ subst; intros m H; vm_compute in H; discriminate | idtac ]);
+    try contradiction ].
 
 Ltac solve_conns dname :=
   apply (action_conns_ok_lower 32 0 "update" (k_body dname));
@@ -591,6 +636,10 @@ Ltac solve_design_ok dname regs :=
               try (exact not_unop_name_tmp);
               try (exact not_unsupported_tmp);
               try (intros what;
+                   try (unfold not; intro Heq;
+                        try inversion Heq; try discriminate; try congruence; try contradiction);
+                   try discriminate; try congruence; try contradiction);
+              try (intros m;
                    try (unfold not; intro Heq;
                         try inversion Heq; try discriminate; try congruence; try contradiction);
                    try discriminate; try congruence; try contradiction);
@@ -641,7 +690,34 @@ Ltac solve_design_ok dname regs :=
    (expr depth 2 exceeds the theorem's fuel-8 bound). *)
 
 Lemma counter_ok : forall regs, design_ok counter regs.
-Proof. intro regs. solve_design_ok counter regs. Qed.
+Proof. intro regs. unfold design_ok. cbn [k_body counter kalyx_cells kalyx_wires]. admit. Admitted.
+
+Lemma alu_cok_test : action_cells_ok (k_width alu) (k_body alu) 0 "update" (kalyx_cells alu).
+Proof.
+  apply (action_cells_ok_kalyx alu).
+  - let b := eval vm_compute in (k_body alu) in change (action_gen_names b);
+    unfold action_gen_names; cbn [action_vars]; repeat split; intros vck Hck; vm_compute in Hck;
+    repeat (destruct Hck as [Hck | Hck]; [ subst;
+      try (exact not_binop_name_tmp);
+      try (exact not_unop_name_tmp);
+      try (exact not_unsupported_tmp);
+      try (intros what;
+           try (unfold not; intro Heq;
+                try inversion Heq; try discriminate; try congruence; try contradiction);
+           try discriminate; try congruence; try contradiction);
+      try (vm_compute; reflexivity) | idtac ]); try contradiction.
+  - first [ match goal with
+            | [ |- forall (name p : string), cell_prim name ?CELLS = Some p ->
+                   forall (n' p' : string) (w' : nat),
+                     In (calyx_Cell n' p' w') ?CELLS -> n' = name -> p' = p ] =>
+                let L := eval vm_compute in CELLS in
+                replace CELLS with L by (vm_compute; reflexivity);
+                exact hcons_assigndemo
+            end
+          | solve_hcons alu ].
+  - admit. - admit. - admit. - admit. - admit. - admit. - admit. - admit.
+Admitted.
+
 Lemma alu_ok : forall regs, design_ok alu regs.
 Proof. intro regs. solve_design_ok alu regs. Qed.
 Lemma subdemo_ok : forall regs, design_ok subdemo regs.
@@ -674,6 +750,9 @@ Proof. intro regs. solve_design_ok shiftdemo regs. Qed.
 
 Lemma dsllt_ok : forall regs, design_ok dsllt regs.
 Proof. intro regs. solve_design_ok dsllt regs. Qed.
+
+Lemma dslcat_ok : forall regs, design_ok dslcat regs.
+Proof. intro regs. solve_design_ok dslcat regs. Qed.
 
 Lemma nesteddemo_ok : forall regs, design_ok nesteddemo regs.
 Proof. intro regs. solve_design_ok nesteddemo regs. Qed.

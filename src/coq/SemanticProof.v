@@ -12,7 +12,7 @@ From Kalyx Require Import designs.counter designs.alu designs.subdemo
   designs.anddemo designs.ordemo designs.xordemo designs.nesteddemo
   designs.tworeg designs.toggle designs.invert designs.fromkoika
   designs.seqdemo designs.assigndemo designs.dsladd designs.dslseq
-  designs.dslif designs.shiftdemo designs.dsllt.
+  designs.dslcat designs.dslif designs.shiftdemo designs.dsllt.
 
 (* Keep `2^width` symbolic: `Nat.pow`/`Nat.mul` unfold to exponential recursion. *)
 Opaque Nat.pow Nat.mul.
@@ -106,6 +106,11 @@ Lemma dslseq_semantic : forall regs,
   calyx_next_from 32 (kalyx_compile dslseq) regs =
   fst (exec_action 32 (k_body dslseq) regs empty_env).
 Proof. intro regs. unfold calyx_next_from, kalyx_compile, kalyx_wires, kalyx_groups, schedule_to_control, dslseq. simpl. reflexivity. Qed.
+
+Lemma dslcat_semantic : forall regs,
+  calyx_next_from 32 (kalyx_compile dslcat) regs =
+  fst (exec_action 32 (k_body dslcat) regs empty_env).
+Proof. intro regs. unfold calyx_next_from, kalyx_compile, kalyx_wires, kalyx_groups, schedule_to_control, dslcat. simpl. reflexivity. Qed.
 
 Lemma dslif_semantic : forall regs,
   calyx_next_from 32 (kalyx_compile dslif) regs =
