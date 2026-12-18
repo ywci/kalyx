@@ -29,7 +29,7 @@ Kōika Frontend DSL ({{ … }})
 | `./run.sh test [-v]`    | full suite: lint + unit + golden + completeness + CLI + config + install + run.sh |
 | `./run.sh examples [n]` | emit Calyx for every (or one) registered design                                   |
 | `./run.sh check-coq`    | coqchk + Print Assumptions (rejects Axiom/Admitted)                               |
-| `./run.sh verify-isir`  | InterScope: Coq theorem-proving + model checking (18 designs)                     |
+| `./run.sh verify-isir`  | InterScope: Coq theorem-proving + model checking (29 designs)                     |
 | `./run.sh verify-calyx` | calyx type-check + compile to synthesizable Verilog                               |
 | `./run.sh verify`       | full verification (static + test + check-coq + verify-isir + verify-calyx)        |
 | `./run.sh clean`        | remove all generated files                                                        |
@@ -54,8 +54,17 @@ Kōika Frontend DSL ({{ … }})
 | `dslif`                                   | real Kōika DSL: `if` with an `==` condition                       |
 | `shiftdemo`                               | real Kōika DSL: `<<` (`Lsl` → `std_lsh`)                          |
 | `dsllt`                                  | real Kōika DSL: `if` with `<` (unsigned `lt`)                     |
+| `dslcat`                                  | real Kōika DSL: `++` (`Concat`) → `std_cat` + `std_slice` cells   |
+| `dslneq`                                  | real Kōika DSL: `if` with a `!=` condition (`KBinop neq`)         |
+| `dslsext`                                 | real Kōika DSL: `sext(read0(KR), 32)` (sign-extension desugar)   |
+| `dslscmp`                                 | real Kōika DSL: signed `<s` comparison (XOR-bias desugar)         |
+| `dslpack`                                 | real Kōika DSL: scalar `pack`/`unpack` (identity at scalar)      |
+| `dslshl`, `dsllsr`                        | real Kōika DSL: `r << r` (`lsl`) / `r >> r` (`lsr`)               |
+| `dslslice_sel`, `dslslice_islice`         | real Kōika DSL: `a[b]` (`Sel`) / `a[b:+8]` (`IndexedSlice`)       |
+| `dslasr`                                  | real Kōika DSL: `>>>` (`Asr`) via shift+sign-fill desugar         |
+| `dslmul`                                  | real Kōika DSL: `*` (`Mul`) via bit-serial shift-add desugar      |
 
-## 🔢 Supported operators
+## ⚡ Supported operators
 
 Kalyx lowers a fixed subset of the Kōika bit-vector operators. Anything outside
 this set is desugared to a loud `__UNSUPPORTED__*` marker (never silently
@@ -77,7 +86,7 @@ Supported (Kōika operator → Calyx primitive):
 - `>` (`Compare false cGt`) → `std_gt`
 - `>=` (`Compare false cGe`) → `std_ge`
 - `!=` (`Eq true`) → `std_neq`
-- `++` (`Concat sz1 sz2`) → `add (lsl a sz2) b` (desugared to existing operators, width-preserving)
+- `++` (`Concat sz1 sz2`) → `std_cat(w−sz2, sz2, w)` cell + two `std_slice` operand cells (truncating each operand to its width; direct lowering, not desugared)
 - `a[b]` (`Sel`) → `and (lsr a b) 1`
 - `a[b:+c]` (`IndexedSlice`) → `and (lsr a b) (2^c - 1)`
 - `zeroExtend(a, w)` (`ZExtL`) → `a` (identity, high bits already zero)

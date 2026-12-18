@@ -13,9 +13,9 @@ let contains (s : string) (sub : string) : bool =
 
 let () =
   let open Kalyx_exec in
-  check "registry has nineteen designs" (List.length kalyx_registry = 19);
-  check "registry names are counter, alu, subdemo, anddemo, ordemo, xordemo, nesteddemo, tworeg, toggle, invert, fromkoika, seqdemo, assigndemo, dsladd, dslseq, dslcat, dslif, shiftdemo, dsllt"
-    (List.map fst kalyx_registry = ["counter"; "alu"; "subdemo"; "anddemo"; "ordemo"; "xordemo"; "nesteddemo"; "tworeg"; "toggle"; "invert"; "fromkoika"; "seqdemo"; "assigndemo"; "dsladd"; "dslseq"; "dslcat"; "dslif"; "shiftdemo"; "dsllt"]);
+  check "registry has twenty-nine designs" (List.length kalyx_registry = 29);
+  check "registry names are counter, alu, subdemo, anddemo, ordemo, xordemo, nesteddemo, tworeg, toggle, invert, fromkoika, seqdemo, assigndemo, dsladd, dslseq, dslif, shiftdemo, dsllt, dslcat, dslneq, dslsext, dslscmp, dslpack, dslshl, dsllsr, dslslice_sel, dslslice_islice, dslasr, dslmul"
+    (List.map fst kalyx_registry = ["counter"; "alu"; "subdemo"; "anddemo"; "ordemo"; "xordemo"; "nesteddemo"; "tworeg"; "toggle"; "invert"; "fromkoika"; "seqdemo"; "assigndemo"; "dsladd"; "dslseq"; "dslif"; "shiftdemo"; "dsllt"; "dslcat"; "dslneq"; "dslsext"; "dslscmp"; "dslpack"; "dslshl"; "dsllsr"; "dslslice_sel"; "dslslice_islice"; "dslasr"; "dslmul"]);
   check "registry keys match component names"
     (List.for_all (fun (n, Calyx_Component (cn, _, _, _, _)) -> String.equal n cn) kalyx_registry);
 
@@ -266,11 +266,13 @@ let () =
   check "dslcat name" (dcname = "dslcat");
   (match dccells with
    | [ Calyx_Cell ("r", "std_reg", 32); Calyx_Cell ("ra", "std_reg", 32);
-       Calyx_Cell ("rb", "std_reg", 32); Calyx_CellW ("cat", "std_cat", [16; 16]) ] ->
-       check "dslcat cells: r, ra, rb regs + std_cat(16,16)" true
-   | _ -> check "dslcat cells: r, ra, rb regs + std_cat(16,16)" false);
+       Calyx_Cell ("rb", "std_reg", 32); Calyx_CellW ("cat", "std_cat", [16; 16; 32]);
+       Calyx_CellW ("catx", "std_slice", [32; 16]); Calyx_CellW ("catxx", "std_slice", [32; 16]) ] ->
+       check "dslcat cells: r, ra, rb regs + std_cat(16,16,32) + slices" true
+   | _ -> check "dslcat cells: r, ra, rb regs + std_cat(16,16,32) + slices" false);
   (match dcwires, dcgroups, dccontrol with
-   | [ Calyx_Conn ("cat.left", Calyx_Sig "ra.out"); Calyx_Conn ("cat.right", Calyx_Sig "rb.out") ],
+   | [ Calyx_Conn ("catx.in", Calyx_Sig "ra.out"); Calyx_Conn ("catxx.in", Calyx_Sig "rb.out");
+       Calyx_Conn ("cat.left", Calyx_Sig "catx.out"); Calyx_Conn ("cat.right", Calyx_Sig "catxx.out") ],
      [ Calyx_Group ("update", conns) ],
      Calyx_Seq [ Calyx_Enable "update" ] ->
        (match conns with

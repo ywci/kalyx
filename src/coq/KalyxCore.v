@@ -74,13 +74,20 @@ Fixpoint lower_expr (width : nat) (n : nat) (e : k_expr)
             List.app (List.app ccl ccr) (cons (calyx_Cell c (binop_prim op) width) nil)))
   | KCat sz2 l r =>
       let c := cat_name n in
-      let '(n1, (cl, rl, ccl)) := lower_expr width (S n) l in
+      let csl := cat_name (S n) in
+      let csr := cat_name (S (S n)) in
+      let '(n1, (cl, rl, ccl)) := lower_expr width (S (S (S n))) l in
       let '(n2, (cr, rr, ccr)) := lower_expr width n1 r in
       (n2, (List.app (List.app cl cr)
-                (cons (calyx_Conn (String.append c ".left") rl)
-                      (cons (calyx_Conn (String.append c ".right") rr) nil)),
+                (cons (calyx_Conn (String.append csl ".in") rl)
+                      (cons (calyx_Conn (String.append csr ".in") rr)
+                            (cons (calyx_Conn (String.append c ".left") (calyx_Sig (String.append csl ".out")))
+                                  (cons (calyx_Conn (String.append c ".right") (calyx_Sig (String.append csr ".out"))) nil)))),
             calyx_Sig (String.append c ".out"),
-            List.app (List.app ccl ccr) (cons (calyx_CellW c "std_cat" (cons (width - sz2) (cons sz2 nil))) nil)))
+            List.app (List.app ccl ccr)
+              (cons (calyx_CellW c "std_cat" (cons (width - sz2) (cons sz2 (cons width nil))))
+                    (cons (calyx_CellW csl "std_slice" (cons width (cons (width - sz2) nil)))
+                          (cons (calyx_CellW csr "std_slice" (cons width (cons sz2 nil))) nil)))))
   | KUnop _op e =>
       let c := String.append "inv" (nat_suffix n) in
       let '(n1, (cs, rhs, ccs)) := lower_expr width (S n) e in

@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: dslneq
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: dslneq_r
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: dslneq_rule
+      condition: "true"
+      action:
+        - (write dslneq_r (ite (neq (read dslneq_r) 0) 1 2))
+  properties:
+    - name: dslneq_branches
+      kind: transition
+      expression:
+        kind: transition
+        rule: dslneq_rule
+        operand: (eq (read dslneq_r) (ite (neq (prev dslneq_r) 0) 1 2))
+  proof_obligations:
+    - property: dslneq_branches
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: dslneq_branches
+      engine: model_checking

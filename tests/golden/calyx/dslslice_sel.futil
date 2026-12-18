@@ -1,0 +1,24 @@
+import "primitives/core.futil";
+component dslslice_sel<"toplevel"=1>() -> () {
+  cells {
+    r1 = std_reg(32);
+    ra = std_reg(32);
+    rb = std_reg(32);
+    rshx = std_rsh(32);
+    and0 = std_and(32);
+  }
+  wires {
+    rshx.left = ra.out;
+    rshx.right = rb.out;
+    and0.left = rshx.out;
+    and0.right = 32'd1;
+    group update {
+      r1.in = and0.out;
+      r1.write_en = 1'd1;
+      update[done] = r1.done;
+    }
+  }
+  control {
+    seq { update; }
+  }
+}

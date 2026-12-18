@@ -35,15 +35,15 @@ let rec string_of_control = function
   | Calyx_If (cond, tb, fb) ->
       "if " ^ string_of_rhs cond ^ " { " ^ string_of_control tb ^ " } else { " ^ string_of_control fb ^ " }"
 
-let string_of_component (Calyx_Component (name, cells, wires, groups, control)) =
+let string_of_component (Calyx_Component (name, cells0, wires0, groups, control)) =
   "import \"primitives/core.futil\";\n"
   ^ "component " ^ name ^ "<\"toplevel\"=1>() -> () {\n"
   ^ "  cells {\n"
-  ^ String.concat "\n" (List.map string_of_cell cells)
+  ^ String.concat "\n" (List.map string_of_cell cells0)
   ^ "\n  }\n"
   ^ "  wires {\n"
-  ^ String.concat "\n" (List.map string_of_wire wires)
-  ^ (if wires = [] || groups = [] then "" else "\n")
+  ^ String.concat "\n" (List.map string_of_wire wires0)
+  ^ (if wires0 = [] || groups = [] then "" else "\n")
   ^ String.concat "\n" (List.map string_of_group groups)
   ^ "\n  }\n"
   ^ "  control {\n"

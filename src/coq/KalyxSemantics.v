@@ -33,7 +33,8 @@ Fixpoint eval_expr (width : nat) (regs : string -> nat) (env : wire_env) (e : k_
       else if String.eqb op "neq" then if Nat.eqb lv rv then 0 else 1
       else 0
   | KCat sz2 l r =>
-      Nat.modulo (Nat.shiftl (eval_expr width regs env l) sz2 + eval_expr width regs env r) (Nat.pow 2 width)
+      Nat.modulo (Nat.shiftl (Nat.modulo (eval_expr width regs env l) (Nat.pow 2 (width - sz2))) sz2
+                  + Nat.modulo (eval_expr width regs env r) (Nat.pow 2 sz2)) (Nat.pow 2 width)
   | KUnop op e =>
       if String.eqb op "not"
       then (Nat.pow 2 width - 1) - eval_expr width regs env e
@@ -209,6 +210,14 @@ Definition cat_sz2 (ws : option (list nat)) : nat :=
   | _ => 0
   end.
 
+(* The output width of a `std_slice[in_width, out_width]` cell, i.e. the
+   second width parameter (a low-bits truncation). *)
+Definition slice_ow (ws : option (list nat)) : nat :=
+  match ws with
+  | Some (cons _ (cons ow _)) => ow
+  | _ => 0
+  end.
+
 Fixpoint eval_rhs (fuel : nat) (width : nat) (regs : string -> nat) (pipe_regs : string -> nat) (cells : list calyx_cell) (wires : list calyx_connection) (rhs : calyx_rhs) : nat :=
   match fuel with
   | 0 => 0
@@ -233,6 +242,11 @@ with eval_port (fuel : nat) (width : nat) (regs : string -> nat) (pipe_regs : st
                                    (cat_sz2 (cell_widths base cells))
                         + eval_port f width regs pipe_regs cells wires (String.append base ".right"))
                        (Nat.pow 2 width)
+          else if String.eqb prim "std_slice" then
+            match wire_lookup (String.append base ".in") wires with
+            | Some r => Nat.modulo (eval_rhs f width regs pipe_regs cells wires r) (Nat.pow 2 (slice_ow (cell_widths base cells)))
+            | None => 0
+            end
           else if String.eqb prim "std_add" then
             Nat.modulo (eval_port f width regs pipe_regs cells wires (String.append base ".left")
                         + eval_port f width regs pipe_regs cells wires (String.append base ".right"))

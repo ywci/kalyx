@@ -33,11 +33,11 @@ else
   printf '%s\n' "$violations" >&2
 fi
 
-regs="$(grep -oE '"[a-z]+"' "$ROOT/src/coq/Registry.v" | tr -d '"' | sort)"
-if [ "$(printf '%s\n' "$regs" | wc -l | tr -d ' ')" -eq 19 ]; then
-  ok "registry declares 19 designs"
+regs="$(grep -oE '"[a-z][a-z0-9_]*"' "$ROOT/src/coq/Registry.v" | tr -d '"' | sort)"
+if [ "$(printf '%s\n' "$regs" | wc -l | tr -d ' ')" -eq 29 ]; then
+  ok "registry declares 29 designs"
 else
-  bad "registry design count != 19"
+  bad "registry design count != 29"
 fi
 for d in $regs; do
   grep -q "Lemma ${d}_semantic" "$ROOT/src/coq/SemanticProof.v" \

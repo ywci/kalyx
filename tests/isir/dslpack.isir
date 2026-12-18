@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: dslpack
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: dslpack
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: dslpack_rule
+      condition: "true"
+      action:
+        - (write dslpack (read dslpack))
+  properties:
+    - name: dslpack_identity
+      kind: transition
+      expression:
+        kind: transition
+        rule: dslpack_rule
+        operand: (eq (read dslpack) (prev dslpack))
+  proof_obligations:
+    - property: dslpack_identity
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: dslpack_identity
+      engine: model_checking

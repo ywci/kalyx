@@ -4,11 +4,15 @@ component dslcat<"toplevel"=1>() -> () {
     r = std_reg(32);
     ra = std_reg(32);
     rb = std_reg(32);
-    cat = std_cat(16, 16);
+    cat = std_cat(16, 16, 32);
+    catx = std_slice(32, 16);
+    catxx = std_slice(32, 16);
   }
   wires {
-    cat.left = ra.out;
-    cat.right = rb.out;
+    catx.in = ra.out;
+    catxx.in = rb.out;
+    cat.left = catx.out;
+    cat.right = catxx.out;
     group update {
       r.in = cat.out;
       r.write_en = 1'd1;

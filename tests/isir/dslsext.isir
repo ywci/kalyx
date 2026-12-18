@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: dslsext
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: dslsext
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: dslsext_rule
+      condition: "true"
+      action:
+        - (write dslsext (read dslsext))
+  properties:
+    - name: dslsext_identity
+      kind: transition
+      expression:
+        kind: transition
+        rule: dslsext_rule
+        operand: (eq (read dslsext) (prev dslsext))
+  proof_obligations:
+    - property: dslsext_identity
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: dslsext_identity
+      engine: model_checking

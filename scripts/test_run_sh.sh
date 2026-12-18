@@ -60,6 +60,9 @@ else
   note_fail "release tarball missing the .v source"
 fi
 
+# --- guard paths: every command fails clearly when its tool is missing -------
+# (A sanitized PATH/HOME makes these deterministic on machines where the
+#  toolchain IS installed: no dune/coqchk/calyx and no ~/.cargo, ~/.local.)
 guard_env() { env PATH="/usr/bin:/bin" HOME="$sandbox/fakehome" "$@"; }
 mkdir -p "$sandbox/fakehome"
 

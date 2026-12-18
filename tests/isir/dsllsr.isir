@@ -1,0 +1,35 @@
+isir_version: "0.1"
+module:
+  name: dsllsr
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: dsllsr
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: dsllsr_rule
+      condition: "true"
+      action:
+        - (write dsllsr (shr (read dsllsr) (read dsllsr)))
+  properties:
+    - name: dsllsr_shifts
+      kind: transition
+      expression:
+        kind: transition
+        rule: dsllsr_rule
+        operand: (eq (read dsllsr) (shr (prev dsllsr) (prev dsllsr)))
+  proof_obligations:
+    - property: dsllsr_shifts
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: dsllsr_shifts
+      engine: model_checking

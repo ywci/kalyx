@@ -26,14 +26,14 @@ module:
     - name: dslcat_rule
       condition: "true"
       action:
-        - (write dslcat_r (concat (read dslcat_ra) (read dslcat_rb)))
+        - (write dslcat_r (concat (read dslcat_ra) (read dslcat_rb) 16))
   properties:
     - name: dslcat_concat
       kind: transition
       expression:
         kind: transition
         rule: dslcat_rule
-        operand: (eq (read dslcat_r) (concat (prev dslcat_ra) (prev dslcat_rb)))
+        operand: (eq (read dslcat_r) (concat (prev dslcat_ra) (prev dslcat_rb) 16))
   proof_obligations:
     - property: dslcat_concat
       status: unproved

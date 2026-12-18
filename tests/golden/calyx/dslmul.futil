@@ -1,0 +1,48 @@
+import "primitives/core.futil";
+component dslmul<"toplevel"=1>() -> () {
+  cells {
+    r = std_reg(32);
+    ra = std_reg(32);
+    rb = std_reg(32);
+    lshxxx = std_lsh(32);
+    rshxxxxx = std_rsh(32);
+    subxxxx = std_sub(32);
+    and0xx = std_and(32);
+    addx = std_add(32);
+    lshxxxxxxx = std_lsh(32);
+    rshxxxxxxxxx = std_rsh(32);
+    subxxxxxxxx = std_sub(32);
+    and0xxxxxx = std_and(32);
+    add = std_add(32);
+  }
+  wires {
+    lshxxx.left = ra.out;
+    lshxxx.right = 32'd0;
+    rshxxxxx.left = rb.out;
+    rshxxxxx.right = 32'd0;
+    subxxxx.left = 32'd0;
+    subxxxx.right = rshxxxxx.out;
+    and0xx.left = lshxxx.out;
+    and0xx.right = subxxxx.out;
+    addx.left = 32'd0;
+    addx.right = and0xx.out;
+    lshxxxxxxx.left = ra.out;
+    lshxxxxxxx.right = 32'd1;
+    rshxxxxxxxxx.left = rb.out;
+    rshxxxxxxxxx.right = 32'd1;
+    subxxxxxxxx.left = 32'd0;
+    subxxxxxxxx.right = rshxxxxxxxxx.out;
+    and0xxxxxx.left = lshxxxxxxx.out;
+    and0xxxxxx.right = subxxxxxxxx.out;
+    add.left = addx.out;
+    add.right = and0xxxxxx.out;
+    group update {
+      r.in = add.out;
+      r.write_en = 1'd1;
+      update[done] = r.done;
+    }
+  }
+  control {
+    seq { update; }
+  }
+}

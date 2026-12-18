@@ -1,0 +1,43 @@
+isir_version: "0.1"
+module:
+  name: dslmul
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: dslmul_r
+      kind: register
+      type: "bits<32>"
+      initial: 0
+    - name: dslmul_ra
+      kind: register
+      type: "bits<32>"
+      initial: 0
+    - name: dslmul_rb
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: dslmul_rule
+      condition: "true"
+      action:
+        - (write dslmul_r (add (add 0 (and (shl (read dslmul_ra) 0) (sub 0 (shr (read dslmul_rb) 0)))) (and (shl (read dslmul_ra) 1) (sub 0 (shr (read dslmul_rb) 1)))))
+  properties:
+    - name: dslmul_mul
+      kind: transition
+      expression:
+        kind: transition
+        rule: dslmul_rule
+        operand: (eq (read dslmul_r) (add (add 0 (and (shl (prev dslmul_ra) 0) (sub 0 (shr (prev dslmul_rb) 0)))) (and (shl (prev dslmul_ra) 1) (sub 0 (shr (prev dslmul_rb) 1)))))
+  proof_obligations:
+    - property: dslmul_mul
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: dslmul_mul
+      engine: model_checking

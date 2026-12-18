@@ -7,12 +7,12 @@
     needs the fuel-independence lemma documented in KalyxSemantics.v. !*)
 From Coq Require Import Strings.String Lists.List PeanoNat NArith.
 From Koika Require Import Vect.
-From Kalyx Require Import KalyxCore KalyxSemantics.
+From Kalyx Require Import KalyxCore KalyxSemantics DesignCorrectness.
 From Kalyx Require Import designs.counter designs.alu designs.subdemo
   designs.anddemo designs.ordemo designs.xordemo designs.nesteddemo
   designs.tworeg designs.toggle designs.invert designs.fromkoika
   designs.seqdemo designs.assigndemo designs.dsladd designs.dslseq
-  designs.dslcat designs.dslif designs.shiftdemo designs.dsllt.
+  designs.dslcat designs.dslif designs.shiftdemo designs.dsllt designs.dslneq designs.dslsext designs.dslscmp designs.dslpack designs.dslshl designs.dsllsr designs.dslslice designs.dslasr designs.dslmul.
 
 (* Keep `2^width` symbolic: `Nat.pow`/`Nat.mul` unfold to exponential recursion. *)
 Opaque Nat.pow Nat.mul.
@@ -110,7 +110,57 @@ Proof. intro regs. unfold calyx_next_from, kalyx_compile, kalyx_wires, kalyx_gro
 Lemma dslcat_semantic : forall regs,
   calyx_next_from 32 (kalyx_compile dslcat) regs =
   fst (exec_action 32 (k_body dslcat) regs empty_env).
-Proof. intro regs. unfold calyx_next_from, kalyx_compile, kalyx_wires, kalyx_groups, schedule_to_control, dslcat. simpl. reflexivity. Qed.
+Proof. intro regs. apply (design_ok_semantic dslcat regs). apply (dslcat_ok regs). Qed.
+
+Lemma dslneq_semantic : forall regs,
+  calyx_next_from 32 (kalyx_compile dslneq) regs =
+  fst (exec_action 32 (k_body dslneq) regs empty_env).
+Proof. intro regs. apply (design_ok_semantic dslneq regs). apply (dslneq_ok regs). Qed.
+
+Lemma dslsext_semantic : forall regs,
+  calyx_next_from 32 (kalyx_compile dslsext) regs =
+  fst (exec_action 32 (k_body dslsext) regs empty_env).
+Proof. intro regs. apply (design_ok_semantic dslsext regs). apply (dslsext_ok regs). Qed.
+
+Lemma dslscmp_semantic : forall regs,
+  calyx_next_from 32 (kalyx_compile dslscmp) regs =
+  fst (exec_action 32 (k_body dslscmp) regs empty_env).
+Proof. intro regs. apply (design_ok_semantic dslscmp regs). apply (dslscmp_ok regs). Qed.
+
+Lemma dslpack_semantic : forall regs,
+  calyx_next_from 32 (kalyx_compile dslpack) regs =
+  fst (exec_action 32 (k_body dslpack) regs empty_env).
+Proof. intro regs. apply (design_ok_semantic dslpack regs). apply (dslpack_ok regs). Qed.
+
+Lemma dslshl_semantic : forall regs,
+  calyx_next_from 32 (kalyx_compile dslshl) regs =
+  fst (exec_action 32 (k_body dslshl) regs empty_env).
+Proof. intro regs. apply (design_ok_semantic dslshl regs). apply (dslshl_ok regs). Qed.
+
+Lemma dsllsr_semantic : forall regs,
+  calyx_next_from 32 (kalyx_compile dsllsr) regs =
+  fst (exec_action 32 (k_body dsllsr) regs empty_env).
+Proof. intro regs. apply (design_ok_semantic dsllsr regs). apply (dsllsr_ok regs). Qed.
+
+Lemma dslslice_sel_semantic : forall regs,
+  calyx_next_from 32 (kalyx_compile dslslice_sel_body) regs =
+  fst (exec_action 32 (k_body dslslice_sel_body) regs empty_env).
+Proof. intro regs. apply (design_ok_semantic dslslice_sel_body regs). apply (dslslice_sel_ok regs). Qed.
+
+Lemma dslslice_islice_semantic : forall regs,
+  calyx_next_from 32 (kalyx_compile dslslice_islice_body) regs =
+  fst (exec_action 32 (k_body dslslice_islice_body) regs empty_env).
+Proof. intro regs. apply (design_ok_semantic dslslice_islice_body regs). apply (dslslice_islice_ok regs). Qed.
+
+Lemma dslasr_semantic : forall regs,
+  calyx_next_from 32 (kalyx_compile dslasr) regs =
+  fst (exec_action 32 (k_body dslasr) regs empty_env).
+Proof. intro regs. apply (design_ok_fuel_semantic 24 dslasr regs). apply (dslasr_ok_fuel regs). Qed.
+
+Lemma dslmul_semantic : forall regs,
+  calyx_next_from 32 (kalyx_compile dslmul) regs =
+  fst (exec_action 32 (k_body dslmul) regs empty_env).
+Proof. intro regs. apply (design_ok_fuel_semantic 24 dslmul regs). apply (dslmul_ok_fuel regs). Qed.
 
 Lemma dslif_semantic : forall regs,
   calyx_next_from 32 (kalyx_compile dslif) regs =

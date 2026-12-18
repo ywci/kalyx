@@ -1,0 +1,25 @@
+import "primitives/core.futil";
+component dslsext<"toplevel"=1>() -> () {
+  cells {
+    r = std_reg(32);
+    rshxx = std_rsh(32);
+    lshx = std_lsh(32);
+    sub = std_sub(32);
+  }
+  wires {
+    rshxx.left = r.out;
+    rshxx.right = 32'd31;
+    lshx.left = rshxx.out;
+    lshx.right = 32'd32;
+    sub.left = r.out;
+    sub.right = lshx.out;
+    group update {
+      r.in = sub.out;
+      r.write_en = 1'd1;
+      update[done] = r.done;
+    }
+  }
+  control {
+    seq { update; }
+  }
+}

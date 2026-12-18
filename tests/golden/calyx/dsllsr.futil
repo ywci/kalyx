@@ -1,0 +1,19 @@
+import "primitives/core.futil";
+component dsllsr<"toplevel"=1>() -> () {
+  cells {
+    r = std_reg(32);
+    rsh = std_rsh(32);
+  }
+  wires {
+    rsh.left = r.out;
+    rsh.right = r.out;
+    group update {
+      r.in = rsh.out;
+      r.write_en = 1'd1;
+      update[done] = r.done;
+    }
+  }
+  control {
+    seq { update; }
+  }
+}

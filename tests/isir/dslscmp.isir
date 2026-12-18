@@ -1,0 +1,43 @@
+isir_version: "0.1"
+module:
+  name: dslscmp
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: dslscmp_r
+      kind: register
+      type: "bits<32>"
+      initial: 0
+    - name: dslscmp_ra
+      kind: register
+      type: "bits<32>"
+      initial: 0
+    - name: dslscmp_rb
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: dslscmp_rule
+      condition: "true"
+      action:
+        - (write dslscmp_r (ite (lt (xor (read dslscmp_ra) 2147483648) (xor (read dslscmp_rb) 2147483648)) 1 2))
+  properties:
+    - name: dslscmp_branches
+      kind: transition
+      expression:
+        kind: transition
+        rule: dslscmp_rule
+        operand: (eq (read dslscmp_r) (ite (lt (xor (prev dslscmp_ra) 2147483648) (xor (prev dslscmp_rb) 2147483648)) 1 2))
+  proof_obligations:
+    - property: dslscmp_branches
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: dslscmp_branches
+      engine: model_checking

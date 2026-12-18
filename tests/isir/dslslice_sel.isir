@@ -1,0 +1,43 @@
+isir_version: "0.1"
+module:
+  name: dslslice_sel
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: dslslice_sel_r1
+      kind: register
+      type: "bits<32>"
+      initial: 0
+    - name: dslslice_sel_ra
+      kind: register
+      type: "bits<32>"
+      initial: 0
+    - name: dslslice_sel_rb
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: dslslice_sel_rule
+      condition: "true"
+      action:
+        - (write dslslice_sel_r1 (and (shr (read dslslice_sel_ra) (read dslslice_sel_rb)) 1))
+  properties:
+    - name: dslslice_sel_sel
+      kind: transition
+      expression:
+        kind: transition
+        rule: dslslice_sel_rule
+        operand: (eq (read dslslice_sel_r1) (and (shr (prev dslslice_sel_ra) (prev dslslice_sel_rb)) 1))
+  proof_obligations:
+    - property: dslslice_sel_sel
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: dslslice_sel_sel
+      engine: model_checking
