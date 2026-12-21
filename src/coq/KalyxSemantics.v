@@ -9,6 +9,33 @@ Definition wire_env := string -> nat.
 Definition reg_update (regs : string -> nat) (name : string) (v : nat) : string -> nat :=
   fun n => if String.eqb n name then v else regs n.
 
+(* The input width (first width parameter) of a `std_signext[in_width, out_width]`
+   cell. *)
+Definition sext_iw (ws : option (list nat)) : nat :=
+  match ws with
+  | Some (cons iw _) => iw
+  | _ => 0
+  end.
+
+(* Sign extension: reinterpret the low [iw] bits of [v] as a two's-complement
+   signed value and extend it to [width] bits (a nat mod 2^width). *)
+Definition signext_value (iw width v : nat) : nat :=
+  let x := Nat.modulo v (Nat.pow 2 iw) in
+  if Nat.ltb x (Nat.pow 2 (iw - 1))
+  then x
+  else Nat.modulo (x + Nat.pow 2 width - Nat.pow 2 iw) (Nat.pow 2 width).
+
+(* Arithmetic shift right (Calyx std_srsh): the width-based sign-filling shift
+   computed by the former `add (lsr a b) (and (sub 0 (lsr a (w-1))) (lsl ...))`
+   desugar. *)
+Definition asr_value (width lv rv : nat) : nat :=
+  let m := Nat.pow 2 width in
+  let s := Nat.shiftr lv (width - 1) in
+  let t := Nat.modulo (Nat.shiftl 1 rv) m in
+  let u := Nat.modulo (t + m - 1) m in
+  let v := Nat.modulo (Nat.shiftl u (Nat.modulo (width + m - rv) m)) m in
+  Nat.modulo (Nat.shiftr lv rv + Nat.land (Nat.modulo (m - s) m) v) m.
+
 Fixpoint eval_expr (width : nat) (regs : string -> nat) (env : wire_env) (e : k_expr) : nat :=
   match e with
   | KConst v => v
@@ -31,10 +58,17 @@ Fixpoint eval_expr (width : nat) (regs : string -> nat) (env : wire_env) (e : k_
       else if String.eqb op "gt" then if Nat.ltb rv lv then 1 else 0
       else if String.eqb op "ge" then if Nat.leb rv lv then 1 else 0
       else if String.eqb op "neq" then if Nat.eqb lv rv then 0 else 1
+      else if String.eqb op "slt" then if Nat.ltb (Nat.lxor lv (Nat.pow 2 (width - 1))) (Nat.lxor rv (Nat.pow 2 (width - 1))) then 1 else 0
+      else if String.eqb op "sle" then if Nat.leb (Nat.lxor lv (Nat.pow 2 (width - 1))) (Nat.lxor rv (Nat.pow 2 (width - 1))) then 1 else 0
+      else if String.eqb op "sgt" then if Nat.ltb (Nat.lxor rv (Nat.pow 2 (width - 1))) (Nat.lxor lv (Nat.pow 2 (width - 1))) then 1 else 0
+      else if String.eqb op "sge" then if Nat.leb (Nat.lxor rv (Nat.pow 2 (width - 1))) (Nat.lxor lv (Nat.pow 2 (width - 1))) then 1 else 0
+      else if String.eqb op "asr" then asr_value width lv rv
       else 0
   | KCat sz2 l r =>
       Nat.modulo (Nat.shiftl (Nat.modulo (eval_expr width regs env l) (Nat.pow 2 (width - sz2))) sz2
                   + Nat.modulo (eval_expr width regs env r) (Nat.pow 2 sz2)) (Nat.pow 2 width)
+  | KPad _ e => eval_expr width regs env e
+  | KSext sz e => signext_value sz width (eval_expr width regs env e)
   | KUnop op e =>
       if String.eqb op "not"
       then (Nat.pow 2 width - 1) - eval_expr width regs env e
@@ -247,6 +281,16 @@ with eval_port (fuel : nat) (width : nat) (regs : string -> nat) (pipe_regs : st
             | Some r => Nat.modulo (eval_rhs f width regs pipe_regs cells wires r) (Nat.pow 2 (slice_ow (cell_widths base cells)))
             | None => 0
             end
+          else if String.eqb prim "std_pad" then
+            match wire_lookup (String.append base ".in") wires with
+            | Some r => eval_rhs f width regs pipe_regs cells wires r
+            | None => 0
+            end
+          else if String.eqb prim "std_signext" then
+            match wire_lookup (String.append base ".in") wires with
+            | Some r => signext_value (sext_iw (cell_widths base cells)) width (eval_rhs f width regs pipe_regs cells wires r)
+            | None => 0
+            end
           else if String.eqb prim "std_add" then
             Nat.modulo (eval_port f width regs pipe_regs cells wires (String.append base ".left")
                         + eval_port f width regs pipe_regs cells wires (String.append base ".right"))
@@ -296,6 +340,26 @@ with eval_port (fuel : nat) (width : nat) (regs : string -> nat) (pipe_regs : st
             if Nat.eqb (eval_port f width regs pipe_regs cells wires (String.append base ".left"))
                        (eval_port f width regs pipe_regs cells wires (String.append base ".right"))
             then 0 else 1
+          else if String.eqb prim "std_slt" then
+            if Nat.ltb (Nat.lxor (eval_port f width regs pipe_regs cells wires (String.append base ".left")) (Nat.pow 2 (width - 1)))
+                       (Nat.lxor (eval_port f width regs pipe_regs cells wires (String.append base ".right")) (Nat.pow 2 (width - 1)))
+            then 1 else 0
+          else if String.eqb prim "std_sle" then
+            if Nat.leb (Nat.lxor (eval_port f width regs pipe_regs cells wires (String.append base ".left")) (Nat.pow 2 (width - 1)))
+                       (Nat.lxor (eval_port f width regs pipe_regs cells wires (String.append base ".right")) (Nat.pow 2 (width - 1)))
+            then 1 else 0
+          else if String.eqb prim "std_sgt" then
+            if Nat.ltb (Nat.lxor (eval_port f width regs pipe_regs cells wires (String.append base ".right")) (Nat.pow 2 (width - 1)))
+                       (Nat.lxor (eval_port f width regs pipe_regs cells wires (String.append base ".left")) (Nat.pow 2 (width - 1)))
+            then 1 else 0
+          else if String.eqb prim "std_sge" then
+            if Nat.leb (Nat.lxor (eval_port f width regs pipe_regs cells wires (String.append base ".right")) (Nat.pow 2 (width - 1)))
+                       (Nat.lxor (eval_port f width regs pipe_regs cells wires (String.append base ".left")) (Nat.pow 2 (width - 1)))
+            then 1 else 0
+          else if String.eqb prim "std_srsh" then
+            asr_value width
+              (eval_port f width regs pipe_regs cells wires (String.append base ".left"))
+              (eval_port f width regs pipe_regs cells wires (String.append base ".right"))
           else if String.eqb prim "std_not" then
             match wire_lookup (String.append base ".in") wires with
             | Some r => (Nat.pow 2 width - 1) - eval_rhs f width regs pipe_regs cells wires r

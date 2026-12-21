@@ -26,6 +26,11 @@ Definition binop_name (op : string) : string :=
   else if String.eqb op "gt" then "gt"
   else if String.eqb op "ge" then "ge"
   else if String.eqb op "neq" then "neq"
+  else if String.eqb op "slt" then "slt"
+  else if String.eqb op "sle" then "sle"
+  else if String.eqb op "sgt" then "sgt"
+  else if String.eqb op "sge" then "sge"
+  else if String.eqb op "asr" then "asr"
   else "add".
 
 Definition binop_prim (op : string) : string :=
@@ -41,6 +46,11 @@ Definition binop_prim (op : string) : string :=
   else if String.eqb op "gt" then "std_gt"
   else if String.eqb op "ge" then "std_ge"
   else if String.eqb op "neq" then "std_neq"
+  else if String.eqb op "slt" then "std_slt"
+  else if String.eqb op "sle" then "std_sle"
+  else if String.eqb op "sgt" then "std_sgt"
+  else if String.eqb op "sge" then "std_sge"
+  else if String.eqb op "asr" then "std_srsh"
   else "std_add".
 
 (* A unary per-occurrence suffix, so nested operators get distinct cell names
@@ -88,6 +98,18 @@ Fixpoint lower_expr (width : nat) (n : nat) (e : k_expr)
               (cons (calyx_CellW c "std_cat" (cons (width - sz2) (cons sz2 (cons width nil))))
                     (cons (calyx_CellW csl "std_slice" (cons width (cons (width - sz2) nil)))
                           (cons (calyx_CellW csr "std_slice" (cons width (cons sz2 nil))) nil)))))
+  | KPad sz e =>
+      let c := cat_name n in
+      let '(n1, (cs, rhs, ccs)) := lower_expr width (S n) e in
+      (n1, (List.app cs (cons (calyx_Conn (String.append c ".in") rhs) nil),
+            calyx_Sig (String.append c ".out"),
+            List.app ccs (cons (calyx_CellW c "std_pad" (cons width (cons width nil))) nil)))
+  | KSext sz e =>
+      let c := cat_name n in
+      let '(n1, (cs, rhs, ccs)) := lower_expr width (S n) e in
+      (n1, (List.app cs (cons (calyx_Conn (String.append c ".in") rhs) nil),
+            calyx_Sig (String.append c ".out"),
+            List.app ccs (cons (calyx_CellW c "std_signext" (cons sz (cons width nil))) nil)))
   | KUnop _op e =>
       let c := String.append "inv" (nat_suffix n) in
       let '(n1, (cs, rhs, ccs)) := lower_expr width (S n) e in

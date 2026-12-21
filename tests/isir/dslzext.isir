@@ -1,0 +1,39 @@
+isir_version: "0.1"
+module:
+  name: dslzext
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: dslzext_r
+      kind: register
+      type: "bits<32>"
+      initial: 0
+    - name: dslzext_ra
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: dslzext_rule
+      condition: "true"
+      action:
+        - (write dslzext_r (read dslzext_ra))
+  properties:
+    - name: dslzext_zext
+      kind: transition
+      expression:
+        kind: transition
+        rule: dslzext_rule
+        operand: (eq (read dslzext_r) (prev dslzext_ra))
+  proof_obligations:
+    - property: dslzext_zext
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: dslzext_zext
+      engine: model_checking

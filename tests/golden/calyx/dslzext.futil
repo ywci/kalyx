@@ -1,0 +1,19 @@
+import "primitives/core.futil";
+component dslzext<"toplevel"=1>() -> () {
+  cells {
+    r = std_reg(32);
+    ra = std_reg(32);
+    cat = std_pad(32, 32);
+  }
+  wires {
+    cat.in = ra.out;
+    group update {
+      r.in = cat.out;
+      r.write_en = 1'd1;
+      update[done] = r.done;
+    }
+  }
+  control {
+    seq { update; }
+  }
+}

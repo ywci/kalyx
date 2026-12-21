@@ -8,7 +8,7 @@ From Coq Require Import Strings.String Lists.List PeanoNat NArith Lia Bool Ascii
 From Kalyx Require Import KalyxCore KalyxSource KalyxCalyxAst KalyxSemantics GeneralProof KalyxSemanticCorrectness.
 From Kalyx Require Import designs.counter designs.alu designs.subdemo designs.anddemo
   designs.ordemo designs.xordemo designs.nesteddemo designs.tworeg designs.toggle
-  designs.invert designs.fromkoika designs.seqdemo designs.dsladd designs.dslseq designs.dslcat designs.dslif designs.assigndemo designs.shiftdemo designs.dsllt designs.dslneq designs.dslsext designs.dslscmp designs.dslpack designs.dslshl designs.dsllsr designs.dslslice designs.dslasr designs.dslmul.
+  designs.invert designs.fromkoika designs.seqdemo designs.dsladd designs.dslseq designs.dslcat designs.dslif designs.assigndemo designs.shiftdemo designs.dsllt designs.dslneq designs.dslsext designs.dslscmp designs.dslpack designs.dslshl designs.dsllsr designs.dslslice designs.dslasr designs.dslmul designs.dslgt designs.dslle designs.dslge designs.dslzext.
 Open Scope string_scope.
 
 (* Short user names are not generated operator cell names: generated binop
@@ -36,7 +36,12 @@ Proof.
        destruct (String.eqb op "gt") eqn:E10; [apply String.eqb_eq in E10; subst; intro H; apply (f_equal (String.substring 0 1)) in H; rewrite Hr in H; vm_compute in H; discriminate | idtac];
        destruct (String.eqb op "ge") eqn:E11; [apply String.eqb_eq in E11; subst; intro H; apply (f_equal (String.substring 0 1)) in H; rewrite Hr in H; vm_compute in H; discriminate | idtac];
        destruct (String.eqb op "neq") eqn:E12; [apply String.eqb_eq in E12; subst; intro H; apply (f_equal String.length) in H; rewrite length_app, (nat_suffix_length m) in H; vm_compute in H; unfold String.length in *; lia | idtac];
-       assert (Hb : binop_name op = "add") by (unfold binop_name; rewrite E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12; reflexivity);
+       destruct (String.eqb op "slt") eqn:E13; [apply String.eqb_eq in E13; subst; intro H; apply (f_equal String.length) in H; rewrite length_app, (nat_suffix_length m) in H; vm_compute in H; unfold String.length in *; lia | idtac];
+       destruct (String.eqb op "sle") eqn:E14; [apply String.eqb_eq in E14; subst; intro H; apply (f_equal String.length) in H; rewrite length_app, (nat_suffix_length m) in H; vm_compute in H; unfold String.length in *; lia | idtac];
+       destruct (String.eqb op "sgt") eqn:E15; [apply String.eqb_eq in E15; subst; intro H; apply (f_equal String.length) in H; rewrite length_app, (nat_suffix_length m) in H; vm_compute in H; unfold String.length in *; lia | idtac];
+       destruct (String.eqb op "sge") eqn:E16; [apply String.eqb_eq in E16; subst; intro H; apply (f_equal String.length) in H; rewrite length_app, (nat_suffix_length m) in H; vm_compute in H; unfold String.length in *; lia | idtac];
+       destruct (String.eqb op "asr") eqn:E17; [apply String.eqb_eq in E17; subst; intro H; apply (f_equal String.length) in H; rewrite length_app, (nat_suffix_length m) in H; vm_compute in H; unfold String.length in *; lia | idtac];
+       assert (Hb : binop_name op = "add") by (unfold binop_name; rewrite E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14, E15, E16, E17; reflexivity);
        rewrite Hb; intro H; apply (f_equal String.length) in H; rewrite length_app, (nat_suffix_length m) in H; vm_compute in H; unfold String.length in *; lia) ].
 Qed.
 
@@ -60,7 +65,12 @@ Proof.
   destruct (String.eqb op "gt") eqn:E10; [apply String.eqb_eq in E10; subst; vm_compute; discriminate |].
   destruct (String.eqb op "ge") eqn:E11; [apply String.eqb_eq in E11; subst; vm_compute; discriminate |].
   destruct (String.eqb op "neq") eqn:E12; [apply String.eqb_eq in E12; subst; vm_compute; discriminate |].
-  unfold binop_prim; rewrite E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12; discriminate.
+  destruct (String.eqb op "slt") eqn:E13; [apply String.eqb_eq in E13; subst; vm_compute; discriminate |].
+  destruct (String.eqb op "sle") eqn:E14; [apply String.eqb_eq in E14; subst; vm_compute; discriminate |].
+  destruct (String.eqb op "sgt") eqn:E15; [apply String.eqb_eq in E15; subst; vm_compute; discriminate |].
+  destruct (String.eqb op "sge") eqn:E16; [apply String.eqb_eq in E16; subst; vm_compute; discriminate |].
+  destruct (String.eqb op "asr") eqn:E17; [apply String.eqb_eq in E17; subst; vm_compute; discriminate |].
+  unfold binop_prim; rewrite E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14, E15, E16, E17; discriminate.
 Qed.
 
 Lemma user_names_ok : forall v, In v (cons "r" (cons "ra" (cons "rb" nil))) ->
@@ -235,7 +245,27 @@ Proof.
   { apply String.eqb_eq in E12. subst op. cbn [binop_name] in H.
     apply (f_equal (String.substring 0 1)) in H. rewrite substring_tm in H.
     vm_compute in H. discriminate. }
-  assert (Hb : binop_name op = "add") by (unfold binop_name; rewrite E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12; reflexivity).
+  destruct (String.eqb op "slt") eqn:E13.
+  { apply String.eqb_eq in E13. subst op. cbn [binop_name] in H.
+    apply (f_equal (String.substring 0 1)) in H. rewrite substring_tm in H.
+    vm_compute in H. discriminate. }
+  destruct (String.eqb op "sle") eqn:E14.
+  { apply String.eqb_eq in E14. subst op. cbn [binop_name] in H.
+    apply (f_equal (String.substring 0 1)) in H. rewrite substring_tm in H.
+    vm_compute in H. discriminate. }
+  destruct (String.eqb op "sgt") eqn:E15.
+  { apply String.eqb_eq in E15. subst op. cbn [binop_name] in H.
+    apply (f_equal (String.substring 0 1)) in H. rewrite substring_tm in H.
+    vm_compute in H. discriminate. }
+  destruct (String.eqb op "sge") eqn:E16.
+  { apply String.eqb_eq in E16. subst op. cbn [binop_name] in H.
+    apply (f_equal (String.substring 0 1)) in H. rewrite substring_tm in H.
+    vm_compute in H. discriminate. }
+  destruct (String.eqb op "asr") eqn:E17.
+  { apply String.eqb_eq in E17. subst op. cbn [binop_name] in H.
+    apply (f_equal (String.substring 0 1)) in H. rewrite substring_tm in H.
+    vm_compute in H. discriminate. }
+  assert (Hb : binop_name op = "add") by (unfold binop_name; rewrite E1, E2, E3, E4, E5, E6, E7, E8, E9, E10, E11, E12, E13, E14, E15, E16, E17; reflexivity).
   rewrite Hb in H. cbn [String.append] in H.
   apply (f_equal (String.substring 0 1)) in H. rewrite substring_tm in H.
   vm_compute in H. discriminate.
@@ -319,6 +349,11 @@ Ltac solve_class_goals :=
   | [ |- (exists op m, "gt"  = binop_name op ++ nat_suffix m) \/ _ ] => left; exists "gt"; exists 0; reflexivity
   | [ |- (exists op m, "ge"  = binop_name op ++ nat_suffix m) \/ _ ] => left; exists "ge"; exists 0; reflexivity
   | [ |- (exists op m, "neq"  = binop_name op ++ nat_suffix m) \/ _ ] => left; exists "neq"; exists 0; reflexivity
+  | [ |- (exists op m, "slt" = binop_name op ++ nat_suffix m) \/ _ ] => left; exists "slt"; exists 0; reflexivity
+  | [ |- (exists op m, "sle" = binop_name op ++ nat_suffix m) \/ _ ] => left; exists "sle"; exists 0; reflexivity
+  | [ |- (exists op m, "sgt" = binop_name op ++ nat_suffix m) \/ _ ] => left; exists "sgt"; exists 0; reflexivity
+  | [ |- (exists op m, "sge" = binop_name op ++ nat_suffix m) \/ _ ] => left; exists "sge"; exists 0; reflexivity
+  | [ |- (exists op m, "asr" = binop_name op ++ nat_suffix m) \/ _ ] => left; exists "asr"; exists 0; reflexivity
   | [ |- _ \/ (exists m, ?n = "inv" ++ nat_suffix m) \/ _ ] => right; left; exists 0; vm_compute; reflexivity
   | [ |- _ \/ _ \/ ?p = "std_wire" \/ _ ] => right; right; left; reflexivity
   | [ |- _ \/ _ \/ _ \/ ?p = "std_reg" ] => right; right; right; reflexivity
@@ -887,7 +922,7 @@ Ltac solve_cok dname :=
             [ first [ discriminate HIn
                     | injection HIn; intros; subst;
                       match goal with
-                      | [ |- exists m, ?cn = cat_name m /\ (?cp = "std_cat" \/ ?cp = "std_slice") ] =>
+                      | [ |- exists m, ?cn = cat_name m /\ (?cp = "std_cat" \/ ?cp = "std_slice" \/ ?cp = "std_pad" \/ ?cp = "std_signext") ] =>
                           exists (String.length cn - 3); split;
                           [ vm_compute; reflexivity | vm_compute; auto ]
                       end ]
@@ -1293,3 +1328,15 @@ Proof. intro regs. solve_design_ok_fuel 24 dslasr regs. Qed.
 
 Lemma dslmul_ok_fuel : forall regs, design_ok_fuel 24 dslmul regs.
 Proof. intro regs. solve_design_ok_fuel 24 dslmul regs. Qed.
+
+Lemma dslgt_ok : forall regs, design_ok dslgt regs.
+Proof. intro regs. solve_design_ok dslgt regs. Qed.
+
+Lemma dslle_ok : forall regs, design_ok dslle regs.
+Proof. intro regs. solve_design_ok dslle regs. Qed.
+
+Lemma dslge_ok : forall regs, design_ok dslge regs.
+Proof. intro regs. solve_design_ok dslge regs. Qed.
+
+Lemma dslzext_ok : forall regs, design_ok dslzext regs.
+Proof. intro regs. solve_design_ok dslzext regs. Qed.

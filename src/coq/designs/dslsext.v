@@ -1,5 +1,5 @@
-(*! Kalyx | An unsupported Kōika unop (`sext` → SExt) desugars to KUnsupportedE
-    (a loud `__UNSUPPORTED__SExt` marker), not silently to `not`. *)
+(*! Kalyx | Design exercising `sext` (SExt): sign extension lowered to a
+    `std_signext` cell (single-cell form, `KSext`). *)
 From Coq Require Import Strings.String Lists.List.
 From Koika Require Import Frontend Interop Primitives.
 From Kalyx Require Import KalyxCore KalyxSource KalyxDesugar.
@@ -24,8 +24,7 @@ Definition dslsext : k_design :=
      k_body := desugar_action dslsext_Rf empty_Sigma dslsext_reg_name (dslsext_rules KW) |}.
 
 Lemma dslsext_sext : k_body dslsext =
-  KWrite "r" (KBinop "sub" (KRead "r")
-    (KBinop "lsl" (KBinop "lsr" (KRead "r") (KConst 31)) (KConst 32))).
+  KWrite "r" (KSext 32 (KRead "r")).
 Proof. vm_compute. reflexivity. Qed.
 
 (* Marker-name matrix for the unary operators: locked by reflexivity so a

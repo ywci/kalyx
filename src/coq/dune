@@ -46,7 +46,11 @@
    designs.dslasr
    designs.dslscmp
    designs.dslpack
-   designs.dslpipe))
+   designs.dslpipe
+   designs.dslgt
+   designs.dslle
+   designs.dslge
+   designs.dslzext))
 
 (rule
  (targets kalyx_exec.ml kalyx_exec.mli Extraction.vo)

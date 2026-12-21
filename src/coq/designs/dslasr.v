@@ -1,6 +1,5 @@
-(*! Kalyx | Design exercising `>>>` (Asr, arithmetic shift right).  Asr is
-    desugared to a logical shift plus a sign-fill using the existing
-    add/and/lsl/lsr/sub operators, so it needs no new primitive. *)
+(*! Kalyx | Design exercising `>>>` (Asr, arithmetic shift right).  Asr now
+    lowers directly to the Calyx signed-shift primitive `std_srsh`. *)
 From Coq Require Import Strings.String Lists.List.
 From Koika Require Import Frontend Interop.
 From Kalyx Require Import KalyxCore KalyxSource KalyxDesugar.
@@ -8,7 +7,7 @@ Open Scope string_scope.
 
 Inductive dslasr_reg_t := KRa | KRb | KR.
 Definition dslasr_Rf (r : dslasr_reg_t) : type :=
-  match r with KRa | KR => bits_t 4 | KRb => bits_t 2 end.
+  match r with KRa | KRb | KR => bits_t 32 end.
 Inductive dslasr_rule_name_t := KW.
 
 Definition dslasr_urules (rl : dslasr_rule_name_t) : uaction dslasr_reg_t empty_ext_fn_t :=
@@ -26,8 +25,5 @@ Definition dslasr : k_design :=
      k_body := desugar_action dslasr_Rf empty_Sigma dslasr_reg_name (dslasr_rules KW) |}.
 
 Lemma dslasr_asr : k_body dslasr =
-  KWrite "r" (KBinop "add" (KBinop "lsr" (KRead "ra") (KRead "rb"))
-    (KBinop "and" (KBinop "sub" (KConst 0) (KBinop "lsr" (KRead "ra") (KConst 3)))
-                  (KBinop "lsl" (KBinop "sub" (KBinop "lsl" (KConst 1) (KRead "rb")) (KConst 1))
-                                (KBinop "sub" (KConst 4) (KRead "rb"))))).
+  KWrite "r" (KBinop "asr" (KRead "ra") (KRead "rb")).
 Proof. vm_compute. reflexivity. Qed.

@@ -10,7 +10,7 @@ GOLDEN="$ROOT/tests/golden/calyx"
 
 [ -x "$BIN" ] || { echo "run_cli_tests.sh: not built; run ./run.sh build first" >&2; exit 1; }
 
-EXPECTED_LIST="counter alu subdemo anddemo ordemo xordemo nesteddemo tworeg toggle invert fromkoika seqdemo assigndemo dsladd dslseq dslif shiftdemo dsllt dslcat dslneq dslsext dslscmp dslpack dslshl dsllsr dslslice_sel dslslice_islice dslasr dslmul"
+EXPECTED_LIST="counter alu subdemo anddemo ordemo xordemo nesteddemo tworeg toggle invert fromkoika seqdemo assigndemo dsladd dslseq dslif shiftdemo dsllt dslcat dslneq dslsext dslscmp dslpack dslshl dsllsr dslslice_sel dslslice_islice dslasr dslmul dslgt dslle dslge dslzext"
 
 failures=0
 note_ok()   { echo "  ok: $1"; }
@@ -21,7 +21,7 @@ trap 'rm -f "$errfile"' EXIT
 
 # 1. --list prints exactly the registered designs, in registry order.
 if [ "$("$BIN" --list)" = "$(printf '%s' "$EXPECTED_LIST" | tr ' ' '\n')" ]; then
-  note_ok "--list prints the 29 registered designs in registry order"
+  note_ok "--list prints the 33 registered designs in registry order"
 else
   note_fail "--list output mismatch (got '$("$BIN" --list)')"
 fi

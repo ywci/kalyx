@@ -1,0 +1,43 @@
+isir_version: "0.1"
+module:
+  name: dslle
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  state:
+    - name: dslle_r
+      kind: register
+      type: "bits<32>"
+      initial: 0
+    - name: dslle_ra
+      kind: register
+      type: "bits<32>"
+      initial: 0
+    - name: dslle_rb
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: dslle_rule
+      condition: "true"
+      action:
+        - (write dslle_r (ite (le (read dslle_ra) (read dslle_rb)) 1 2))
+  properties:
+    - name: dslle_branches
+      kind: transition
+      expression:
+        kind: transition
+        rule: dslle_rule
+        operand: (eq (read dslle_r) (ite (le (prev dslle_ra) (prev dslle_rb)) 1 2))
+  proof_obligations:
+    - property: dslle_branches
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: dslle_branches
+      engine: model_checking

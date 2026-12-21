@@ -13,9 +13,9 @@ let contains (s : string) (sub : string) : bool =
 
 let () =
   let open Kalyx_exec in
-  check "registry has twenty-nine designs" (List.length kalyx_registry = 29);
-  check "registry names are counter, alu, subdemo, anddemo, ordemo, xordemo, nesteddemo, tworeg, toggle, invert, fromkoika, seqdemo, assigndemo, dsladd, dslseq, dslif, shiftdemo, dsllt, dslcat, dslneq, dslsext, dslscmp, dslpack, dslshl, dsllsr, dslslice_sel, dslslice_islice, dslasr, dslmul"
-    (List.map fst kalyx_registry = ["counter"; "alu"; "subdemo"; "anddemo"; "ordemo"; "xordemo"; "nesteddemo"; "tworeg"; "toggle"; "invert"; "fromkoika"; "seqdemo"; "assigndemo"; "dsladd"; "dslseq"; "dslif"; "shiftdemo"; "dsllt"; "dslcat"; "dslneq"; "dslsext"; "dslscmp"; "dslpack"; "dslshl"; "dsllsr"; "dslslice_sel"; "dslslice_islice"; "dslasr"; "dslmul"]);
+  check "registry has thirty-three designs" (List.length kalyx_registry = 33);
+  check "registry names are counter, alu, subdemo, anddemo, ordemo, xordemo, nesteddemo, tworeg, toggle, invert, fromkoika, seqdemo, assigndemo, dsladd, dslseq, dslif, shiftdemo, dsllt, dslcat, dslneq, dslsext, dslscmp, dslpack, dslshl, dsllsr, dslslice_sel, dslslice_islice, dslasr, dslmul, dslgt, dslle, dslge, dslzext"
+    (List.map fst kalyx_registry = ["counter"; "alu"; "subdemo"; "anddemo"; "ordemo"; "xordemo"; "nesteddemo"; "tworeg"; "toggle"; "invert"; "fromkoika"; "seqdemo"; "assigndemo"; "dsladd"; "dslseq"; "dslif"; "shiftdemo"; "dsllt"; "dslcat"; "dslneq"; "dslsext"; "dslscmp"; "dslpack"; "dslshl"; "dsllsr"; "dslslice_sel"; "dslslice_islice"; "dslasr"; "dslmul"; "dslgt"; "dslle"; "dslge"; "dslzext"]);
   check "registry keys match component names"
     (List.for_all (fun (n, Calyx_Component (cn, _, _, _, _)) -> String.equal n cn) kalyx_registry);
 
@@ -282,6 +282,61 @@ let () =
             check "dslcat connections correct" true
         | _ -> check "dslcat connections correct" false)
    | _ -> check "dslcat connections correct" false);
+
+  (* dslzext : r := zeroExtend(ra) — ZExtL lowers DIRECTLY to a std_pad cell. *)
+  let dslzext = List.assoc "dslzext" kalyx_registry in
+  let Calyx_Component (dzname, dzcells, dzwires, dzgroups, dzcontrol) = dslzext in
+  check "dslzext name" (dzname = "dslzext");
+  (match dzcells with
+   | [ Calyx_Cell ("r", "std_reg", 32); Calyx_Cell ("ra", "std_reg", 32);
+       Calyx_CellW ("cat", "std_pad", [32; 32]) ] ->
+       check "dslzext cells: r, ra regs + std_pad(32,32)" true
+   | _ -> check "dslzext cells: r, ra regs + std_pad(32,32)" false);
+  (match dzwires, dzgroups, dzcontrol with
+   | [ Calyx_Conn ("cat.in", Calyx_Sig "ra.out") ],
+     [ Calyx_Group ("update", conns) ],
+     Calyx_Seq [ Calyx_Enable "update" ] ->
+       (match conns with
+        | [ Calyx_Conn ("r.in", Calyx_Sig "cat.out");
+            Calyx_Conn ("r.write_en", Calyx_Const (1, 1));
+            Calyx_Conn ("update[done]", Calyx_Sig "r.done") ] ->
+            check "dslzext connections correct" true
+        | _ -> check "dslzext connections correct" false)
+   | _ -> check "dslzext connections correct" false);
+
+  (* dslscmp : signed <s comparison lowers DIRECTLY to a std_slt cell. *)
+  let dslscmp = List.assoc "dslscmp" kalyx_registry in
+  let Calyx_Component (dsname, dscells, _, dsgroups, _) = dslscmp in
+  check "dslscmp name" (dsname = "dslscmp");
+  check "dslscmp cells: r/ra/rb regs + std_slt(32)"
+    (List.mem (Calyx_Cell ("r", "std_reg", 32)) dscells
+     && List.mem (Calyx_Cell ("ra", "std_reg", 32)) dscells
+     && List.mem (Calyx_Cell ("rb", "std_reg", 32)) dscells
+     && List.mem (Calyx_Cell ("slt", "std_slt", 32)) dscells
+     && List.length dscells = 4);
+  check "dslscmp has the two branch groups" (List.length dsgroups = 2);
+
+  (* dslasr : >>> lowers DIRECTLY to a std_srsh cell. *)
+  let dslasr = List.assoc "dslasr" kalyx_registry in
+  let Calyx_Component (darname, darcells, _, dargroups, _) = dslasr in
+  check "dslasr name" (darname = "dslasr");
+  check "dslasr cells: r/ra/rb regs + std_srsh(32)"
+    (List.mem (Calyx_Cell ("r", "std_reg", 32)) darcells
+     && List.mem (Calyx_Cell ("ra", "std_reg", 32)) darcells
+     && List.mem (Calyx_Cell ("rb", "std_reg", 32)) darcells
+     && List.mem (Calyx_Cell ("asr", "std_srsh", 32)) darcells
+     && List.length darcells = 4);
+  check "dslasr has one update group" (List.length dargroups = 1);
+
+  (* dslsext : sext lowers DIRECTLY to a std_signext cell. *)
+  let dslsext = List.assoc "dslsext" kalyx_registry in
+  let Calyx_Component (dsename, dsecells, _, dsegroups, _) = dslsext in
+  check "dslsext name" (dsename = "dslsext");
+  check "dslsext cells: r reg + std_signext(32,32)"
+    (List.mem (Calyx_Cell ("r", "std_reg", 32)) dsecells
+     && List.mem (Calyx_CellW ("cat", "std_signext", [32; 32])) dsecells
+     && List.length dsecells = 2);
+  check "dslsext has one update group" (List.length dsegroups = 1);
 
   let dslif = List.assoc "dslif" kalyx_registry in
   let Calyx_Component (diname, dicells, diwires, digroups, dicontrol) = dslif in

@@ -1,6 +1,6 @@
 (*! Kalyx | Design exercising a signed comparison (`<s`).  Signed comparisons
-    desugar to an unsigned comparison of the MSB-flipped operands (the XOR-bias
-    trick), so they need no signed primitive. *)
+    lower directly to the Calyx signed-comparison primitive `std_slt` (the
+    nat-model semantics of `slt` is the XOR-bias signed comparison). *)
 From Coq Require Import Strings.String Lists.List.
 From Koika Require Import Frontend Interop.
 From Kalyx Require Import KalyxCore KalyxSource KalyxDesugar.
@@ -25,8 +25,6 @@ Definition dslscmp : k_design :=
      k_body := desugar_action dslscmp_Rf empty_Sigma dslscmp_reg_name (dslscmp_rules KW) |}.
 
 Lemma dslscmp_lt : k_body dslscmp =
-  KIf (KBinop "lt"
-         (KBinop "xor" (KRead "ra") (KBinop "lsl" (KConst 1) (KConst 31)))
-         (KBinop "xor" (KRead "rb") (KBinop "lsl" (KConst 1) (KConst 31))))
+  KIf (KBinop "slt" (KRead "ra") (KRead "rb"))
       (KWrite "r" (KConst 1)) (KWrite "r" (KConst 2)).
 Proof. vm_compute. reflexivity. Qed.

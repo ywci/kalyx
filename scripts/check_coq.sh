@@ -14,7 +14,7 @@ command -v coqchk >/dev/null 2>&1 || { echo "check_coq.sh: coqchk not found; run
 MODULES=(KalyxCalyxAst KalyxSource KalyxDesugar KalyxCore KalyxWellFormed KalyxSemantics
          GeneralProof KalyxSemanticCorrectness DesignCorrectness Consistency Registry SemanticProof designs/counter designs/alu designs/subdemo designs/anddemo
          designs/ordemo designs/xordemo designs/nesteddemo designs/tworeg designs/toggle designs/invert
-         designs/fromkoika designs/seqdemo designs/assigndemo designs/dsladd designs/dslseq designs/dslif designs/dslfail designs/dsllet designs/dslshl designs/dslsext designs/dsllsr designs/shiftdemo designs/dsllt designs/dslneq designs/dslcat designs/dslslice designs/dslmul designs/dslasr designs/dslscmp designs/dslpack designs/dslpipe)
+         designs/fromkoika designs/seqdemo designs/assigndemo designs/dsladd designs/dslseq designs/dslif designs/dslfail designs/dsllet designs/dslshl designs/dslsext designs/dsllsr designs/shiftdemo designs/dsllt designs/dslneq designs/dslcat designs/dslslice designs/dslmul designs/dslasr designs/dslscmp designs/dslpack designs/dslpipe designs/dslgt designs/dslle designs/dslge designs/dslzext)
 FILES=()
 for m in "${MODULES[@]}"; do FILES+=("$COQ/${m}.vo"); done
 
@@ -67,6 +67,10 @@ THEOREMS=(
   "SemanticProof.dslslice_islice_semantic"
   "SemanticProof.dslasr_semantic"
   "SemanticProof.dslmul_semantic"
+  "SemanticProof.dslgt_semantic"
+  "SemanticProof.dslle_semantic"
+  "SemanticProof.dslge_semantic"
+  "SemanticProof.dslzext_semantic"
   "designs.dslfail.dslfail_unsupported"
   "designs.dsllet.dsllet_unsupported"
   "designs.dslshl.dslshl_lsl"
@@ -78,6 +82,11 @@ THEOREMS=(
   "designs.dslslice.dslslice_sel"
   "designs.dslslice.dslslice_islice"
   "designs.dslmul.dslmul_mul"
+  "designs.dslgt.dslgt_gt"
+  "designs.dslle.dslle_le"
+  "designs.dslge.dslge_ge"
+  "designs.dslzext.dslzext_zext"
+  "designs.dslzext.zextr_supported"
   "designs.dslasr.dslasr_asr"
   "designs.dslscmp.dslscmp_lt"
   "designs.dslpack.dslpack_pack"
@@ -139,6 +148,10 @@ THEOREMS=(
   "DesignCorrectness.dslslice_islice_ok"
   "DesignCorrectness.dslasr_ok_fuel"
   "DesignCorrectness.dslmul_ok_fuel"
+  "DesignCorrectness.dslgt_ok"
+  "DesignCorrectness.dslle_ok"
+  "DesignCorrectness.dslge_ok"
+  "DesignCorrectness.dslzext_ok"
   "DesignCorrectness.counter_semantic_general"
   "DesignCorrectness.alu_semantic_general"
   "DesignCorrectness.subdemo_semantic_general"

@@ -29,7 +29,7 @@ Kōika Frontend DSL ({{ … }})
 | `./run.sh test [-v]`    | full suite: lint + unit + golden + completeness + CLI + config + install + run.sh |
 | `./run.sh examples [n]` | emit Calyx for every (or one) registered design                                   |
 | `./run.sh check-coq`    | coqchk + Print Assumptions (rejects Axiom/Admitted)                               |
-| `./run.sh verify-isir`  | InterScope: Coq theorem-proving + model checking (29 designs)                     |
+| `./run.sh verify-isir`  | InterScope: Coq theorem-proving + model checking (33 designs)                     |
 | `./run.sh verify-calyx` | calyx type-check + compile to synthesizable Verilog                               |
 | `./run.sh verify`       | full verification (static + test + check-coq + verify-isir + verify-calyx)        |
 | `./run.sh clean`        | remove all generated files                                                        |
@@ -56,13 +56,15 @@ Kōika Frontend DSL ({{ … }})
 | `dsllt`                                  | real Kōika DSL: `if` with `<` (unsigned `lt`)                     |
 | `dslcat`                                  | real Kōika DSL: `++` (`Concat`) → `std_cat` + `std_slice` cells   |
 | `dslneq`                                  | real Kōika DSL: `if` with a `!=` condition (`KBinop neq`)         |
-| `dslsext`                                 | real Kōika DSL: `sext(read0(KR), 32)` (sign-extension desugar)   |
-| `dslscmp`                                 | real Kōika DSL: signed `<s` comparison (XOR-bias desugar)         |
+| `dslsext`                                 | real Kōika DSL: `sext(read0(KR), 32)` → `std_signext` cell          |
+| `dslscmp`                                 | real Kōika DSL: signed `<s` comparison → `std_slt` cell           |
 | `dslpack`                                 | real Kōika DSL: scalar `pack`/`unpack` (identity at scalar)      |
 | `dslshl`, `dsllsr`                        | real Kōika DSL: `r << r` (`lsl`) / `r >> r` (`lsr`)               |
 | `dslslice_sel`, `dslslice_islice`         | real Kōika DSL: `a[b]` (`Sel`) / `a[b:+8]` (`IndexedSlice`)       |
-| `dslasr`                                  | real Kōika DSL: `>>>` (`Asr`) via shift+sign-fill desugar         |
+| `dslasr`                                  | real Kōika DSL: `>>>` (`Asr`) → `std_srsh` cell                    |
 | `dslmul`                                  | real Kōika DSL: `*` (`Mul`) via bit-serial shift-add desugar      |
+| `dslgt`, `dslle`, `dslge`                 | real Kōika DSL: `>` / `<=` / `>=` unsigned comparisons            |
+| `dslzext`                                 | real Kōika DSL: `zeroExtend(a, w)` (`ZExtL`) → `std_pad` cell     |
 
 ## ⚡ Supported operators
 
@@ -89,16 +91,19 @@ Supported (Kōika operator → Calyx primitive):
 - `++` (`Concat sz1 sz2`) → `std_cat(w−sz2, sz2, w)` cell + two `std_slice` operand cells (truncating each operand to its width; direct lowering, not desugared)
 - `a[b]` (`Sel`) → `and (lsr a b) 1`
 - `a[b:+c]` (`IndexedSlice`) → `and (lsr a b) (2^c - 1)`
-- `zeroExtend(a, w)` (`ZExtL`) → `a` (identity, high bits already zero)
+- `zeroExtend(a, w)` (`ZExtL`) → direct lowering via `KPad` to a `std_pad(w, w)` cell (zero-extension is value-preserving in the nat semantics, so the cell matches the design-width wires)
+- `ZExtR` (zero-extension at the beginning) → same `KPad` / `std_pad` lowering
 - static `Slice` → `and (lsr a off) (2^w - 1)`
-- `sext(a, w)` (`SExt`) → `sub a (lsl (lsr a (sz-1)) sz)` (sign-extension via MSB)
+- `sext(a, w)` (`SExt`) → direct lowering via `sext` to a `std_signext` cell (`KSext`, widths `[sz; width]`)
 - `*` (`Mul`) → bit-serial shift-add `sum_i and (lsl a i) (sub 0 (lsr b i))` (correct, `sz2`-fold cells)
-- `>>>` (`Asr`) → `add (lsr a b) (and (sub 0 (lsr a (sz-1))) (lsl (sub (lsl 1 b) 1) (sub sz b)))` (arithmetic shift via sign-fill)
-- `<s <=s >s >=s` (signed `Compare`) → unsigned compare of `xor a (lsl 1 (sz-1))` (XOR-bias sign flip)
+- `>>>` (`Asr`) → direct lowering via `asr` to a `std_srsh` cell (arithmetic shift right; the nat-model semantics is the width-based sign-filling shift)
+- `<s <=s >s >=s` (signed `Compare`) → direct lowering via `slt`/`sle`/`sgt`/`sge` to `std_slt`/`std_sle`/`std_sgt`/`std_sge` cells (the nat-model semantics is the XOR-bias signed comparison)
+- `SliceSubst` (replace a bit field) → `or (and a (not (lsl (2^w − 1) off))) (lsl v off)` (clear-then-set desugar)
 
 Desugared to `__UNSUPPORTED__*`: the struct/array conversions
-`ignore` / `pack` / `unpack` (they need a recursive `k_expr`), and the
-internal/lowered operators `Repeat` / `ZExtR` / `SliceSubst` / `Lowered`,
+`ignore` / `pack` / `unpack` (runtime struct/array values — scalar
+`pack`/`unpack` and constant structs are handled), and the
+internal/lowered operators `Repeat` / `Lowered`,
 plus `fail` / `pass` / `magic` / `Bind` / `ExternalCall` / `InternalCall`.
 
 ## ⚙️ Settings

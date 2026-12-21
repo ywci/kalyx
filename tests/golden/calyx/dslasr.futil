@@ -1,40 +1,17 @@
 import "primitives/core.futil";
+import "primitives/binary_operators.futil";
 component dslasr<"toplevel"=1>() -> () {
   cells {
     r = std_reg(32);
     ra = std_reg(32);
     rb = std_reg(32);
-    rshx = std_rsh(32);
-    rshxxxx = std_rsh(32);
-    subxxx = std_sub(32);
-    lshxxxxxxx = std_lsh(32);
-    subxxxxxx = std_sub(32);
-    subxxxxxxxx = std_sub(32);
-    lshxxxxx = std_lsh(32);
-    and0xx = std_and(32);
-    add = std_add(32);
+    asr = std_srsh(32);
   }
   wires {
-    rshx.left = ra.out;
-    rshx.right = rb.out;
-    rshxxxx.left = ra.out;
-    rshxxxx.right = 32'd3;
-    subxxx.left = 32'd0;
-    subxxx.right = rshxxxx.out;
-    lshxxxxxxx.left = 32'd1;
-    lshxxxxxxx.right = rb.out;
-    subxxxxxx.left = lshxxxxxxx.out;
-    subxxxxxx.right = 32'd1;
-    subxxxxxxxx.left = 32'd4;
-    subxxxxxxxx.right = rb.out;
-    lshxxxxx.left = subxxxxxx.out;
-    lshxxxxx.right = subxxxxxxxx.out;
-    and0xx.left = subxxx.out;
-    and0xx.right = lshxxxxx.out;
-    add.left = rshx.out;
-    add.right = and0xx.out;
+    asr.left = ra.out;
+    asr.right = rb.out;
     group update {
-      r.in = add.out;
+      r.in = asr.out;
       r.write_en = 1'd1;
       update[done] = r.done;
     }

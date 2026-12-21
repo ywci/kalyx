@@ -35,8 +35,25 @@ let rec string_of_control = function
   | Calyx_If (cond, tb, fb) ->
       "if " ^ string_of_rhs cond ^ " { " ^ string_of_control tb ^ " } else { " ^ string_of_control fb ^ " }"
 
+let calyx_cell_prim = function
+  | Calyx_Cell (_, prim, _) -> prim
+  | Calyx_CellW (_, prim, _) -> prim
+
+(* Signed comparison primitives live in Calyx's binary_operators library. *)
+let needs_binary_operators cells0 =
+  List.exists
+    (fun c ->
+      match calyx_cell_prim c with
+      | "std_slt" | "std_sle" | "std_sgt" | "std_sge"
+      | "std_slsh" | "std_srsh" | "std_signext" -> true
+      | _ -> false)
+    cells0
+
 let string_of_component (Calyx_Component (name, cells0, wires0, groups, control)) =
   "import \"primitives/core.futil\";\n"
+  ^ (if needs_binary_operators cells0
+     then "import \"primitives/binary_operators.futil\";\n"
+     else "")
   ^ "component " ^ name ^ "<\"toplevel\"=1>() -> () {\n"
   ^ "  cells {\n"
   ^ String.concat "\n" (List.map string_of_cell cells0)

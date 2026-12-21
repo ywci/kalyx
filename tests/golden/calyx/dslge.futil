@@ -1,0 +1,26 @@
+import "primitives/core.futil";
+component dslge<"toplevel"=1>() -> () {
+  cells {
+    r = std_reg(32);
+    ra = std_reg(32);
+    rb = std_reg(32);
+    ge = std_ge(32);
+  }
+  wires {
+    ge.left = ra.out;
+    ge.right = rb.out;
+    group updatet {
+      r.in = 32'd1;
+      r.write_en = 1'd1;
+      updatet[done] = r.done;
+    }
+    group updatef {
+      r.in = 32'd2;
+      r.write_en = 1'd1;
+      updatef[done] = r.done;
+    }
+  }
+  control {
+    if ge.out { seq { updatet; } } else { seq { updatef; } }
+  }
+}

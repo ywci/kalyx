@@ -12,7 +12,7 @@ From Kalyx Require Import designs.counter designs.alu designs.subdemo
   designs.anddemo designs.ordemo designs.xordemo designs.nesteddemo
   designs.tworeg designs.toggle designs.invert designs.fromkoika
   designs.seqdemo designs.assigndemo designs.dsladd designs.dslseq
-  designs.dslcat designs.dslif designs.shiftdemo designs.dsllt designs.dslneq designs.dslsext designs.dslscmp designs.dslpack designs.dslshl designs.dsllsr designs.dslslice designs.dslasr designs.dslmul.
+  designs.dslcat designs.dslif designs.shiftdemo designs.dsllt designs.dslneq designs.dslsext designs.dslscmp designs.dslpack designs.dslshl designs.dsllsr designs.dslslice designs.dslasr designs.dslmul designs.dslgt designs.dslle designs.dslge designs.dslzext.
 
 (* Keep `2^width` symbolic: `Nat.pow`/`Nat.mul` unfold to exponential recursion. *)
 Opaque Nat.pow Nat.mul.
@@ -161,6 +161,26 @@ Lemma dslmul_semantic : forall regs,
   calyx_next_from 32 (kalyx_compile dslmul) regs =
   fst (exec_action 32 (k_body dslmul) regs empty_env).
 Proof. intro regs. apply (design_ok_fuel_semantic 24 dslmul regs). apply (dslmul_ok_fuel regs). Qed.
+
+Lemma dslgt_semantic : forall regs,
+  calyx_next_from 32 (kalyx_compile dslgt) regs =
+  fst (exec_action 32 (k_body dslgt) regs empty_env).
+Proof. intro regs. apply (design_ok_semantic dslgt regs). apply (dslgt_ok regs). Qed.
+
+Lemma dslle_semantic : forall regs,
+  calyx_next_from 32 (kalyx_compile dslle) regs =
+  fst (exec_action 32 (k_body dslle) regs empty_env).
+Proof. intro regs. apply (design_ok_semantic dslle regs). apply (dslle_ok regs). Qed.
+
+Lemma dslge_semantic : forall regs,
+  calyx_next_from 32 (kalyx_compile dslge) regs =
+  fst (exec_action 32 (k_body dslge) regs empty_env).
+Proof. intro regs. apply (design_ok_semantic dslge regs). apply (dslge_ok regs). Qed.
+
+Lemma dslzext_semantic : forall regs,
+  calyx_next_from 32 (kalyx_compile dslzext) regs =
+  fst (exec_action 32 (k_body dslzext) regs empty_env).
+Proof. intro regs. apply (design_ok_semantic dslzext regs). apply (dslzext_ok regs). Qed.
 
 Lemma dslif_semantic : forall regs,
   calyx_next_from 32 (kalyx_compile dslif) regs =

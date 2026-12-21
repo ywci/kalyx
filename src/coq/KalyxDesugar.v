@@ -86,7 +86,7 @@ Definition fn2_marker (fn : PrimTyped.fn2) : string :=
 
 Definition fbits1_supported (fn : PrimTyped.fbits1) : bool :=
   match fn with
-  | PrimTyped.Not _ | PrimTyped.ZExtL _ _ | PrimTyped.Slice _ _ _ | PrimTyped.SExt _ _ => true
+  | PrimTyped.Not _ | PrimTyped.ZExtL _ _ | PrimTyped.ZExtR _ _ | PrimTyped.Slice _ _ _ | PrimTyped.SExt _ _ => true
   | _ => false
   end.
 
@@ -280,21 +280,15 @@ Section Desugar.
         KCat sz2 (desugar_expr a1) (desugar_expr a2)
     | Binop (PrimTyped.Bits2 (PrimTyped.Mul _ sz2)) a1 a2 =>
         mul_shift_add (desugar_expr a1) (desugar_expr a2) sz2
-    | Binop (PrimTyped.Bits2 (PrimTyped.Compare true c sz)) a1 a2 =>
-        let bias := KBinop "lsl" (KConst 1) (KConst (sz - 1)) in
-        let l := KBinop "xor" (desugar_expr a1) bias in
-        let r := KBinop "xor" (desugar_expr a2) bias in
+    | Binop (PrimTyped.Bits2 (PrimTyped.Compare true c _)) a1 a2 =>
         match c with
-        | cLt => KBinop "lt" l r
-        | cLe => KBinop "le" l r
-        | cGt => KBinop "gt" l r
-        | cGe => KBinop "ge" l r
+        | cLt => KBinop "slt" (desugar_expr a1) (desugar_expr a2)
+        | cLe => KBinop "sle" (desugar_expr a1) (desugar_expr a2)
+        | cGt => KBinop "sgt" (desugar_expr a1) (desugar_expr a2)
+        | cGe => KBinop "sge" (desugar_expr a1) (desugar_expr a2)
         end
-    | Binop (PrimTyped.Bits2 (PrimTyped.Asr sz _)) a1 a2 =>
-        KBinop "add" (KBinop "lsr" (desugar_expr a1) (desugar_expr a2))
-          (KBinop "and" (KBinop "sub" (KConst 0) (KBinop "lsr" (desugar_expr a1) (KConst (sz - 1))))
-                        (KBinop "lsl" (KBinop "sub" (KBinop "lsl" (KConst 1) (desugar_expr a2)) (KConst 1))
-                                      (KBinop "sub" (KConst sz) (desugar_expr a2))))
+    | Binop (PrimTyped.Bits2 (PrimTyped.Asr _ _)) a1 a2 =>
+        KBinop "asr" (desugar_expr a1) (desugar_expr a2)
     | Binop (PrimTyped.Bits2 (PrimTyped.SliceSubst _ offset width)) a1 a2 =>
         KBinop "or" (KBinop "and" (desugar_expr a1)
                        (KUnop "not" (KBinop "lsl" (KBinop "sub" (KBinop "lsl" (KConst 1) (KConst width)) (KConst 1)) (KConst offset))))
@@ -307,11 +301,12 @@ Section Desugar.
         if fn2_supported fn
         then KBinop (fn2_name fn) (desugar_expr a1) (desugar_expr a2)
         else KUnsupportedE (fn2_marker fn)
-    | Unop (PrimTyped.Bits1 (PrimTyped.ZExtL _ _)) a1 =>
-        desugar_expr a1
+    | Unop (PrimTyped.Bits1 (PrimTyped.ZExtL sz _)) a1 =>
+        KPad sz (desugar_expr a1)
+    | Unop (PrimTyped.Bits1 (PrimTyped.ZExtR sz _)) a1 =>
+        KPad sz (desugar_expr a1)
     | Unop (PrimTyped.Bits1 (PrimTyped.SExt sz _)) a1 =>
-        KBinop "sub" (desugar_expr a1)
-          (KBinop "lsl" (KBinop "lsr" (desugar_expr a1) (KConst (sz - 1))) (KConst sz))
+        KSext sz (desugar_expr a1)
     | Unop (PrimTyped.Bits1 (PrimTyped.Slice _ offset width)) a1 =>
         KBinop "and" (KBinop "lsr" (desugar_expr a1) (KConst offset)) (KConst (Nat.pow 2 width - 1))
     | Unop (PrimTyped.Conv _ PrimTyped.Pack) (Unop (PrimTyped.Conv _ PrimTyped.Unpack) v) =>

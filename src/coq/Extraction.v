@@ -3,7 +3,7 @@ From Kalyx Require Import designs.counter designs.alu designs.subdemo
   designs.anddemo designs.ordemo designs.xordemo designs.nesteddemo
   designs.tworeg designs.toggle designs.invert designs.fromkoika
   designs.seqdemo designs.assigndemo designs.dsladd designs.dslseq
-  designs.dslif designs.dslcat designs.dslneq designs.dslsext designs.dslscmp designs.dslpack designs.dslshl designs.dsllsr designs.dslslice designs.dslasr designs.dslmul.
+  designs.dslif designs.dslcat designs.dslneq designs.dslsext designs.dslscmp designs.dslpack designs.dslshl designs.dsllsr designs.dslslice designs.dslasr designs.dslmul designs.dslgt designs.dslle designs.dslge designs.dslzext.
 From Coq Require Import Lists.List PeanoNat.
 From Coq Require Extraction.
 From Coq.extraction Require Import ExtrOcamlBasic ExtrOcamlNativeString ExtrOcamlNatInt.
@@ -42,6 +42,6 @@ Extract Constant Nat.lxor => "(lxor)".
    `semantic_check d r` (source step vs emitted-Calxy step) per design, and
    `design_next d` (one step from `k_init`, exercising the initial state). *)
 Definition design_list : list k_design :=
-  cons counter (cons alu (cons subdemo (cons anddemo (cons ordemo (cons xordemo (cons nesteddemo (cons tworeg (cons toggle (cons invert (cons fromkoika (cons seqdemo (cons assigndemo (cons dsladd (cons dslseq (cons dslif (cons dslcat (cons dslneq (cons dslsext (cons dslscmp (cons dslpack (cons dslshl (cons dsllsr (cons dslslice_sel_body (cons dslslice_islice_body (cons dslasr (cons dslmul (nil))))))))))))))))))))))))))).
+  cons counter (cons alu (cons subdemo (cons anddemo (cons ordemo (cons xordemo (cons nesteddemo (cons tworeg (cons toggle (cons invert (cons fromkoika (cons seqdemo (cons assigndemo (cons dsladd (cons dslseq (cons dslif (cons dslcat (cons dslneq (cons dslsext (cons dslscmp (cons dslpack (cons dslshl (cons dsllsr (cons dslslice_sel_body (cons dslslice_islice_body (cons dslasr (cons dslmul (cons dslgt (cons dslle (cons dslge (cons dslzext (nil))))))))))))))))))))))))))))))).
 
 Extraction "kalyx_exec.ml" kalyx_registry semantic_check design_list design_next.

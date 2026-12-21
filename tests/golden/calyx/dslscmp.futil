@@ -1,26 +1,15 @@
 import "primitives/core.futil";
+import "primitives/binary_operators.futil";
 component dslscmp<"toplevel"=1>() -> () {
   cells {
     r = std_reg(32);
     ra = std_reg(32);
     rb = std_reg(32);
-    lshxx = std_lsh(32);
-    xor0x = std_xor(32);
-    lshxxxx = std_lsh(32);
-    xor0xxx = std_xor(32);
-    lt = std_lt(32);
+    slt = std_slt(32);
   }
   wires {
-    lshxx.left = 32'd1;
-    lshxx.right = 32'd31;
-    xor0x.left = ra.out;
-    xor0x.right = lshxx.out;
-    lshxxxx.left = 32'd1;
-    lshxxxx.right = 32'd31;
-    xor0xxx.left = rb.out;
-    xor0xxx.right = lshxxxx.out;
-    lt.left = xor0x.out;
-    lt.right = xor0xxx.out;
+    slt.left = ra.out;
+    slt.right = rb.out;
     group updatet {
       r.in = 32'd1;
       r.write_en = 1'd1;
@@ -33,6 +22,6 @@ component dslscmp<"toplevel"=1>() -> () {
     }
   }
   control {
-    if lt.out { seq { updatet; } } else { seq { updatef; } }
+    if slt.out { seq { updatet; } } else { seq { updatef; } }
   }
 }

@@ -26,14 +26,14 @@ module:
     - name: dslasr_rule
       condition: "true"
       action:
-        - (write dslasr_r (add (shr (read dslasr_ra) (read dslasr_rb)) (and (sub 0 (shr (read dslasr_ra) 3)) (shl (sub (shl 1 (read dslasr_rb)) 1) (sub 4 (read dslasr_rb))))))
+        - (write dslasr_r (add (shr (read dslasr_ra) (read dslasr_rb)) (and (sub 0 (shr (read dslasr_ra) 31)) (shl (sub (shl 1 (read dslasr_rb)) 1) (sub 32 (read dslasr_rb))))))
   properties:
     - name: dslasr_asr
       kind: transition
       expression:
         kind: transition
         rule: dslasr_rule
-        operand: (eq (read dslasr_r) (add (shr (prev dslasr_ra) (prev dslasr_rb)) (and (sub 0 (shr (prev dslasr_ra) 3)) (shl (sub (shl 1 (prev dslasr_rb)) 1) (sub 4 (prev dslasr_rb))))))
+        operand: (eq (read dslasr_r) (add (shr (prev dslasr_ra) (prev dslasr_rb)) (and (sub 0 (shr (prev dslasr_ra) 31)) (shl (sub (shl 1 (prev dslasr_rb)) 1) (sub 32 (prev dslasr_rb))))))
   proof_obligations:
     - property: dslasr_asr
       status: unproved
