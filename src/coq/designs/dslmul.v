@@ -22,7 +22,7 @@ Definition dslmul_reg_name (r : dslmul_reg_t) : string :=
   match r with KRa => "ra" | KRb => "rb" | KR => "r" end.
 
 Definition dslmul : k_design :=
-  {| k_name := "dslmul"; k_width := 32; k_regs := (cons "r" (cons "ra" (cons "rb" nil))); k_init := (fun _ => 0);
+  {| k_name := "dslmul"; k_inputs := nil; k_width := 32; k_regs := (cons "r" (cons "ra" (cons "rb" nil))); k_init := (fun _ => 0);
      k_body := desugar_action dslmul_Rf empty_Sigma dslmul_reg_name (dslmul_rules KW) |}.
 
 Lemma dslmul_mul : k_body dslmul =

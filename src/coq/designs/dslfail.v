@@ -19,7 +19,7 @@ Definition dslfail_reg_name (r : dslfail_reg_t) : string :=
   match r with KR => "r" end.
 
 Definition dslfail : k_design :=
-  {| k_name := "dslfail"; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
+  {| k_name := "dslfail"; k_inputs := nil; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
      k_body := desugar_action dslfail_Rf empty_Sigma dslfail_reg_name (dslfail_rules KW) |}.
 
 Lemma dslfail_unsupported : k_body dslfail = KUnsupported "Fail".

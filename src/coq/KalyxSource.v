@@ -5,6 +5,7 @@ Inductive k_expr :=
 | KConst (value : nat) : k_expr
 | KVar (name : string) : k_expr
 | KRead (reg : string) : k_expr
+| KInput (name : string) : k_expr
 | KBinop (op : string) (l r : k_expr) : k_expr
 | KCat (sz2 : nat) (l r : k_expr) : k_expr
 | KPad (sz : nat) (e : k_expr) : k_expr

@@ -22,7 +22,7 @@ Definition dslzext_reg_name (r : dslzext_reg_t) : string :=
   match r with KRa => "ra" | KR => "r" end.
 
 Definition dslzext : k_design :=
-  {| k_name := "dslzext"; k_width := 32; k_regs := (cons "r" (cons "ra" nil)); k_init := (fun _ => 0);
+  {| k_name := "dslzext"; k_inputs := nil; k_width := 32; k_regs := (cons "r" (cons "ra" nil)); k_init := (fun _ => 0);
      k_body := desugar_action dslzext_Rf empty_Sigma dslzext_reg_name (dslzext_rules KW) |}.
 
 Lemma dslzext_zext : k_body dslzext = KWrite "r" (KPad 16 (KRead "ra")).

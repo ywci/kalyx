@@ -14,7 +14,7 @@ command -v coqchk >/dev/null 2>&1 || { echo "check_coq.sh: coqchk not found; run
 MODULES=(KalyxCalyxAst KalyxSource KalyxDesugar KalyxCore KalyxWellFormed KalyxSemantics
          GeneralProof KalyxSemanticCorrectness DesignCorrectness Consistency Registry SemanticProof designs/counter designs/alu designs/subdemo designs/anddemo
          designs/ordemo designs/xordemo designs/nesteddemo designs/tworeg designs/toggle designs/invert
-         designs/fromkoika designs/seqdemo designs/assigndemo designs/dsladd designs/dslseq designs/dslif designs/dslfail designs/dsllet designs/dslshl designs/dslsext designs/dsllsr designs/shiftdemo designs/dsllt designs/dslneq designs/dslcat designs/dslslice designs/dslmul designs/dslasr designs/dslscmp designs/dslpack designs/dslpipe designs/dslgt designs/dslle designs/dslge designs/dslzext)
+         designs/fromkoika designs/seqdemo designs/assigndemo designs/dsladd designs/dslseq designs/dslif designs/dslfail designs/dsllet designs/dslshl designs/dslsext designs/dsllsr designs/shiftdemo designs/dsllt designs/dslneq designs/dslcat designs/dslslice designs/dslmul designs/dslasr designs/dslscmp designs/dslpack designs/dslpipe designs/dslgt designs/dslle designs/dslge designs/dslzext designs/inputdemo)
 FILES=()
 for m in "${MODULES[@]}"; do FILES+=("$COQ/${m}.vo"); done
 
@@ -71,6 +71,7 @@ THEOREMS=(
   "SemanticProof.dslle_semantic"
   "SemanticProof.dslge_semantic"
   "SemanticProof.dslzext_semantic"
+  "SemanticProof.inputdemo_semantic"
   "designs.dslfail.dslfail_unsupported"
   "designs.dsllet.dsllet_unsupported"
   "designs.dslshl.dslshl_lsl"
@@ -152,7 +153,9 @@ THEOREMS=(
   "DesignCorrectness.dslle_ok"
   "DesignCorrectness.dslge_ok"
   "DesignCorrectness.dslzext_ok"
+  "DesignCorrectness.inputdemo_ok"
   "DesignCorrectness.counter_semantic_general"
+  "DesignCorrectness.inputdemo_semantic_general"
   "DesignCorrectness.alu_semantic_general"
   "DesignCorrectness.subdemo_semantic_general"
   "DesignCorrectness.anddemo_semantic_general"

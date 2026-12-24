@@ -19,5 +19,5 @@ Definition dslseq_reg_name (r : dslseq_reg_t) : string :=
   match r with KR => "r" end.
 
 Definition dslseq : k_design :=
-  {| k_name := "dslseq"; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
+  {| k_name := "dslseq"; k_inputs := nil; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
      k_body := desugar_action dslseq_Rf empty_Sigma dslseq_reg_name (dslseq_rules KW) |}.

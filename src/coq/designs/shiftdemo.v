@@ -20,5 +20,5 @@ Definition shiftdemo_reg_name (r : shiftdemo_reg_t) : string :=
   match r with KR => "r" end.
 
 Definition shiftdemo : k_design :=
-  {| k_name := "shiftdemo"; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
+  {| k_name := "shiftdemo"; k_inputs := nil; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
      k_body := desugar_action shiftdemo_Rf empty_Sigma shiftdemo_reg_name (shiftdemo_rules KW) |}.

@@ -20,7 +20,7 @@ Definition dsllet_reg_name (r : dsllet_reg_t) : string :=
   match r with KR => "r" end.
 
 Definition dsllet : k_design :=
-  {| k_name := "dsllet"; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
+  {| k_name := "dsllet"; k_inputs := nil; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
      k_body := desugar_action dsllet_Rf empty_Sigma dsllet_reg_name (dsllet_rules KW) |}.
 
 Lemma dsllet_unsupported : k_body dsllet = KUnsupported "Bind/ExternalCall/InternalCall".

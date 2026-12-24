@@ -1,0 +1,39 @@
+isir_version: "0.1"
+module:
+  name: inputdemo
+  clocks:
+    - name: clk
+      edge: posedge
+  resets:
+    - name: rst
+      polarity: active_high
+      async: false
+      affects: all
+  inputs:
+    - name: ra
+      direction: input
+      type: "bits<32>"
+  state:
+    - name: value
+      kind: register
+      type: "bits<32>"
+      initial: 0
+  rules:
+    - name: inputdemo_rule
+      condition: "true"
+      action:
+        - (write value (read ra))
+  properties:
+    - name: inputdemo_tracks_input
+      kind: transition
+      expression:
+        kind: transition
+        rule: inputdemo_rule
+        operand: (eq (read value) (read ra))
+  proof_obligations:
+    - property: inputdemo_tracks_input
+      status: unproved
+      engine: theorem_proving
+      backend: koika
+    - property: inputdemo_tracks_input
+      engine: model_checking

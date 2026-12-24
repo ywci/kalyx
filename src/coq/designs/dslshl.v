@@ -20,7 +20,7 @@ Definition dslshl_reg_name (r : dslshl_reg_t) : string :=
   match r with KR => "r" end.
 
 Definition dslshl : k_design :=
-  {| k_name := "dslshl"; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
+  {| k_name := "dslshl"; k_inputs := nil; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
      k_body := desugar_action dslshl_Rf empty_Sigma dslshl_reg_name (dslshl_rules KW) |}.
 
 Lemma dslshl_lsl : k_body dslshl = KWrite "r" (KBinop "lsl" (KRead "r") (KRead "r")).

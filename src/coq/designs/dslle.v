@@ -23,7 +23,7 @@ Definition dslle_reg_name (r : dslle_reg_t) : string :=
   match r with KRa => "ra" | KRb => "rb" | KR => "r" end.
 
 Definition dslle : k_design :=
-  {| k_name := "dslle"; k_width := 32; k_regs := (cons "r" (cons "ra" (cons "rb" nil))); k_init := (fun _ => 0);
+  {| k_name := "dslle"; k_inputs := nil; k_width := 32; k_regs := (cons "r" (cons "ra" (cons "rb" nil))); k_init := (fun _ => 0);
      k_body := desugar_action dslle_Rf empty_Sigma dslle_reg_name (dslle_rules KW) |}.
 
 Lemma dslle_le : k_body dslle =

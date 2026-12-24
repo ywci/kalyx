@@ -4,6 +4,7 @@ From Kalyx Require Import KalyxCalyxAst KalyxSource.
 
 Record k_design :=
   { k_name   : string;
+    k_inputs : list calyx_port;
     k_width  : nat;
     k_regs   : list string;
     k_init   : string -> nat;
@@ -73,6 +74,7 @@ Fixpoint lower_expr (width : nat) (n : nat) (e : k_expr)
   | KVar v => (n, (nil, calyx_Sig (String.append v ".out"),
                    cons (calyx_Cell v "std_wire" width) nil))
   | KRead r => (n, (nil, calyx_Sig (String.append r ".out"), nil))
+  | KInput i => (n, (nil, calyx_Sig i, nil))
   | KBinop op l r =>
       let c := String.append (binop_name op) (nat_suffix n) in
       let '(n1, (cl, rl, ccl)) := lower_expr width (S n) l in
@@ -218,4 +220,4 @@ Definition schedule_to_control (d : k_design) : calyx_control :=
   let '(_, (_, _, cs)) := lower_action (k_width d) 0 "update" (k_body d) in cs.
 
 Definition kalyx_compile (d : k_design) : calyx_component :=
-  calyx_Component (k_name d) (kalyx_cells d) (kalyx_wires d) (kalyx_groups d) (schedule_to_control d).
+  calyx_Component (k_name d) (k_inputs d) (kalyx_cells d) (kalyx_wires d) (kalyx_groups d) (schedule_to_control d).

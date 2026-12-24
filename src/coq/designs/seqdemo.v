@@ -4,5 +4,5 @@ From Kalyx Require Import KalyxCore KalyxSource.
 Open Scope string_scope.
 
 Definition seqdemo : k_design :=
-  {| k_name := "seqdemo"; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
+  {| k_name := "seqdemo"; k_inputs := nil; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
      k_body := KSeq (KWrite "r" (KConst 1)) (KWrite "r" (KConst 2)) |}.

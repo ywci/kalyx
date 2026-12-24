@@ -8,7 +8,7 @@ From Coq Require Import Strings.String Lists.List PeanoNat NArith Lia Bool Ascii
 From Kalyx Require Import KalyxCore KalyxSource KalyxCalyxAst KalyxSemantics GeneralProof KalyxSemanticCorrectness.
 From Kalyx Require Import designs.counter designs.alu designs.subdemo designs.anddemo
   designs.ordemo designs.xordemo designs.nesteddemo designs.tworeg designs.toggle
-  designs.invert designs.fromkoika designs.seqdemo designs.dsladd designs.dslseq designs.dslcat designs.dslif designs.assigndemo designs.shiftdemo designs.dsllt designs.dslneq designs.dslsext designs.dslscmp designs.dslpack designs.dslshl designs.dsllsr designs.dslslice designs.dslasr designs.dslmul designs.dslgt designs.dslle designs.dslge designs.dslzext.
+  designs.invert designs.fromkoika designs.seqdemo designs.dsladd designs.dslseq designs.dslcat designs.dslif designs.assigndemo designs.shiftdemo designs.dsllt designs.dslneq designs.dslsext designs.dslscmp designs.dslpack designs.dslshl designs.dsllsr designs.dslslice designs.dslasr designs.dslmul designs.dslgt designs.dslle designs.dslge designs.dslzext designs.inputdemo.
 Open Scope string_scope.
 
 (* Short user names are not generated operator cell names: generated binop
@@ -1033,7 +1033,8 @@ Ltac solve_design_ok dname regs :=
      | solve_cok dname
      | solve_conns dname
      | intros v7 Hcl7; vm_compute in Hcl7; repeat (destruct Hcl7 as [Hcl7 | Hcl7]; [ subst; intros f Hf; destruct f; [lia | destruct f; [lia | vm_compute; exact I]] | idtac ]); try contradiction
-     | intros r Hcl8; vm_compute in Hcl8; repeat (destruct Hcl8 as [Hcl8 | Hcl8]; [ subst; intros f Hf; destruct f; [lia | vm_compute; exact I] | idtac ]); try contradiction ]);
+     | intros r Hcl8; vm_compute in Hcl8; repeat (destruct Hcl8 as [Hcl8 | Hcl8]; [ subst; intros f Hf; destruct f; [lia | vm_compute; exact I] | idtac ]); try contradiction
+     | intros v Hdfv; vm_compute in Hdfv; repeat (destruct Hdfv as [Hdfv | Hdfv]; [ subst; vm_compute; reflexivity | idtac ]); try contradiction ]);
   split; [ exact Hclosed | ];
   assert (Hccd : control_closed_depth2 2 (S (16 - 2)) (k_width dname) regs (kalyx_cells dname) (kalyx_wires dname) (kalyx_groups dname) (schedule_to_control dname)) by solve_ccd dname Hclosed regs;
   split; [ exact Hccd | ];
@@ -1052,6 +1053,9 @@ Ltac solve_design_ok dname regs :=
 
 Lemma counter_ok : forall regs, design_ok counter regs.
 Proof. intro regs. solve_design_ok counter regs. Qed.
+
+Lemma inputdemo_ok : forall regs, design_ok inputdemo regs.
+Proof. intro regs. solve_design_ok inputdemo regs. Qed.
 
 Lemma alu_ok : forall regs, design_ok alu regs.
 Proof. intro regs. solve_design_ok alu regs. Qed.
@@ -1140,6 +1144,11 @@ Lemma counter_semantic_general : forall regs,
   calyx_next_from (k_width counter) (kalyx_compile counter) regs =
   fst (exec_action (k_width counter) (k_body counter) regs empty_env).
 Proof. intro regs. apply (design_ok_semantic counter regs). apply (counter_ok regs). Qed.
+
+Lemma inputdemo_semantic_general : forall regs,
+  calyx_next_from (k_width inputdemo) (kalyx_compile inputdemo) regs =
+  fst (exec_action (k_width inputdemo) (k_body inputdemo) regs empty_env).
+Proof. intro regs. apply (design_ok_semantic inputdemo regs). apply (inputdemo_ok regs). Qed.
 
 Lemma alu_semantic_general : forall regs,
   calyx_next_from (k_width alu) (kalyx_compile alu) regs =
@@ -1311,7 +1320,8 @@ Ltac solve_design_ok_fuel F dname regs :=
      | solve_cok dname
      | solve_conns dname
      | intros v7 Hcl7; vm_compute in Hcl7; repeat (destruct Hcl7 as [Hcl7 | Hcl7]; [ subst; intros f Hf; destruct f; [lia | destruct f; [lia | vm_compute; exact I]] | idtac ]); try contradiction
-     | intros r Hcl8; vm_compute in Hcl8; repeat (destruct Hcl8 as [Hcl8 | Hcl8]; [ subst; intros f Hf; destruct f; [lia | vm_compute; exact I] | idtac ]); try contradiction ]);
+     | intros r Hcl8; vm_compute in Hcl8; repeat (destruct Hcl8 as [Hcl8 | Hcl8]; [ subst; intros f Hf; destruct f; [lia | vm_compute; exact I] | idtac ]); try contradiction
+     | intros v Hdfv; vm_compute in Hdfv; repeat (destruct Hdfv as [Hdfv | Hdfv]; [ subst; vm_compute; reflexivity | idtac ]); try contradiction ]);
   split; [ exact Hclosed | ];
   assert (Hccd : control_closed_depth2 2 (S (F - 2)) (k_width dname) regs (kalyx_cells dname) (kalyx_wires dname) (kalyx_groups dname) (schedule_to_control dname)) by solve_ccd_fuel F dname Hclosed regs;
   split; [ exact Hccd | ];

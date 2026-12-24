@@ -20,5 +20,5 @@ Definition fromkoika_reg_name (r : fromkoika_reg_t) : string :=
   match r with KR => "r" end.
 
 Definition fromkoika : k_design :=
-  {| k_name := "fromkoika"; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
+  {| k_name := "fromkoika"; k_inputs := nil; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
      k_body := desugar_action fromkoika_Rf empty_Sigma fromkoika_reg_name (fromkoika_rules KW) |}.

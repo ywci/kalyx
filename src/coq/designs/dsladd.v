@@ -19,5 +19,5 @@ Definition dsladd_reg_name (r : dsladd_reg_t) : string :=
   match r with KR => "r" end.
 
 Definition dsladd : k_design :=
-  {| k_name := "dsladd"; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
+  {| k_name := "dsladd"; k_inputs := nil; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
      k_body := desugar_action dsladd_Rf empty_Sigma dsladd_reg_name (dsladd_rules KW) |}.

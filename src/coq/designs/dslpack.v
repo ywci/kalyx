@@ -22,7 +22,7 @@ Definition dslpack_reg_name (r : dslpack_reg_t) : string :=
   match r with KR => "r" end.
 
 Definition dslpack : k_design :=
-  {| k_name := "dslpack"; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
+  {| k_name := "dslpack"; k_inputs := nil; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
      k_body := desugar_action dslpack_Rf empty_Sigma dslpack_reg_name (dslpack_rules KW) |}.
 
 Lemma dslpack_pack : k_body dslpack = KWrite "r" (KRead "r").

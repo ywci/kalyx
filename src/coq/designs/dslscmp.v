@@ -21,7 +21,7 @@ Definition dslscmp_reg_name (r : dslscmp_reg_t) : string :=
   match r with KRa => "ra" | KRb => "rb" | KR => "r" end.
 
 Definition dslscmp : k_design :=
-  {| k_name := "dslscmp"; k_width := 32; k_regs := (cons "r" (cons "ra" (cons "rb" nil))); k_init := (fun _ => 0);
+  {| k_name := "dslscmp"; k_inputs := nil; k_width := 32; k_regs := (cons "r" (cons "ra" (cons "rb" nil))); k_init := (fun _ => 0);
      k_body := desugar_action dslscmp_Rf empty_Sigma dslscmp_reg_name (dslscmp_rules KW) |}.
 
 Lemma dslscmp_lt : k_body dslscmp =

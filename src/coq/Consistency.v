@@ -14,7 +14,7 @@ Proof. intros. reflexivity. Qed.
 
 Lemma kalyx_compile_correctness : forall (d : k_design),
   kalyx_compile d =
-    calyx_Component (k_name d) (kalyx_cells d) (kalyx_wires d) (kalyx_groups d) (schedule_to_control d).
+    calyx_Component (k_name d) (k_inputs d) (kalyx_cells d) (kalyx_wires d) (kalyx_groups d) (schedule_to_control d).
 Proof. intros. reflexivity. Qed.
 
 Lemma desugar_read : forall (reg_t ext_fn_t : Type) (R : reg_t -> type)

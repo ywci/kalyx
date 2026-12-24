@@ -18,6 +18,16 @@ Kōika Frontend DSL ({{ … }})
   → calyx_emitter.ml  (pretty-print → .futil)
 ```
 
+## Input ports
+
+A design may expose input ports (`k_design.k_inputs`); the emitter prints them
+on the component signature, e.g. `component NAME<"toplevel"=1>(in0: 32) -> () {`.
+The naming convention is *bare names are inputs*: a port is an input port iff
+its name contains no dot (`is_input_port p = negb (has_dot p)`).  For such a
+port `eval_port` reads `regs port` directly (an early check, before cells are
+consulted), and `closed_port`/`fresh_port` hold trivially; `KInput i` in the
+source expression language lowers to `calyx_Sig i`.
+
 ## 🛠️ Usage
 
 - `./install.sh`: unique installation entry point (macOS + Ubuntu).
@@ -29,7 +39,7 @@ Kōika Frontend DSL ({{ … }})
 | `./run.sh test [-v]`    | full suite: lint + unit + golden + completeness + CLI + config + install + run.sh |
 | `./run.sh examples [n]` | emit Calyx for every (or one) registered design                                   |
 | `./run.sh check-coq`    | coqchk + Print Assumptions (rejects Axiom/Admitted)                               |
-| `./run.sh verify-isir`  | InterScope: Coq theorem-proving + model checking (33 designs)                     |
+| `./run.sh verify-isir`  | InterScope: Coq theorem-proving + model checking (34 designs)                     |
 | `./run.sh verify-calyx` | calyx type-check + compile to synthesizable Verilog                               |
 | `./run.sh verify`       | full verification (static + test + check-coq + verify-isir + verify-calyx)        |
 | `./run.sh clean`        | remove all generated files                                                        |
@@ -40,6 +50,7 @@ Kōika Frontend DSL ({{ … }})
 
 | Designs                                   | Covers                                                            |
 |-------------------------------------------|-------------------------------------------------------------------|
+| `inputdemo`                              | `KInput` reading a bare-name input port (`k_inputs` = `[("ra", 32)]`) |
 | `counter`, `alu`                          | `KConst`, `KRead`, `KBinop(add)`, `KWrite`                        |
 | `subdemo`, `anddemo`, `ordemo`, `xordemo` | `KBinop(sub/and/or/xor)` → `std_sub`/`std_and`/`std_or`/`std_xor` |
 | `nesteddemo`                              | nested binop expression — `add (add r 1) 2`                       |

@@ -19,5 +19,5 @@ Definition dslif_reg_name (r : dslif_reg_t) : string :=
   match r with KR => "r" end.
 
 Definition dslif : k_design :=
-  {| k_name := "dslif"; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
+  {| k_name := "dslif"; k_inputs := nil; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
      k_body := desugar_action dslif_Rf empty_Sigma dslif_reg_name (dslif_rules KW) |}.

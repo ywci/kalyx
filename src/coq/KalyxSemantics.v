@@ -1,5 +1,5 @@
 (*! Kalyx | Denotational semantics: source k_action and emitted Calyx !*)
-From Coq Require Import Strings.String Lists.List PeanoNat NArith.
+From Coq Require Import Strings.String Lists.List PeanoNat NArith Ascii Bool.
 From Kalyx Require Import KalyxSource KalyxCore KalyxCalyxAst.
 
 Definition wire_env := string -> nat.
@@ -41,6 +41,7 @@ Fixpoint eval_expr (width : nat) (regs : string -> nat) (env : wire_env) (e : k_
   | KConst v => v
   | KVar name => env name
   | KRead r => regs r
+  | KInput i => regs i
   | KBinop op l r =>
       let lv := eval_expr width regs env l in
       let rv := eval_expr width regs env r in
@@ -125,7 +126,7 @@ Proof. reflexivity. Qed.
 
 (* Re-seed a design with a new initial register state (same body/width/regs). *)
 Definition set_init (d : k_design) (init : string -> nat) : k_design :=
-  {| k_name := k_name d; k_width := k_width d; k_regs := k_regs d; k_init := init; k_body := k_body d |}.
+  {| k_name := k_name d; k_inputs := k_inputs d; k_width := k_width d; k_regs := k_regs d; k_init := init; k_body := k_body d |}.
 
 (* The trace composes: running n+m cycles equals running n then m more. *)
 Lemma design_run_add : forall d n m,
@@ -222,6 +223,33 @@ Fixpoint wire_lookup (port : string) (wires : list calyx_connection) : option ca
 Definition strip_out (s : string) : string :=
   String.substring 0 (String.length s - 4) s.
 
+(* Input ports are referenced by their bare (dot-free) name; every cell port
+   carries a suffix such as ".out", ".in", ".left", ".right".  `is_input_port`
+   recognises the bare names (which is where an input valuation is read). *)
+Fixpoint has_dot (s : string) : bool :=
+  match s with
+  | EmptyString => false
+  | String c s' => if Ascii.eqb c "."%char then true else has_dot s'
+  end.
+
+Definition is_input_port (port : string) : bool := negb (has_dot port).
+
+Lemma has_dot_app : forall s1 s2, has_dot (String.append s1 s2) = orb (has_dot s1) (has_dot s2).
+Proof.
+  induction s1 as [| c s1' IH]; intros s2; simpl.
+  - reflexivity.
+  - destruct (Ascii.eqb c "."%char); simpl; [reflexivity | exact (IH s2)].
+Qed.
+
+Lemma is_input_port_left : forall c, is_input_port (String.append c ".left") = false.
+Proof. intro c. unfold is_input_port. rewrite has_dot_app. cbn [has_dot]. rewrite orb_true_r. reflexivity. Qed.
+Lemma is_input_port_right : forall c, is_input_port (String.append c ".right") = false.
+Proof. intro c. unfold is_input_port. rewrite has_dot_app. cbn [has_dot]. rewrite orb_true_r. reflexivity. Qed.
+Lemma is_input_port_in : forall c, is_input_port (String.append c ".in") = false.
+Proof. intro c. unfold is_input_port. rewrite has_dot_app. cbn [has_dot]. rewrite orb_true_r. reflexivity. Qed.
+Lemma is_input_port_out : forall c, is_input_port (String.append c ".out") = false.
+Proof. intro c. unfold is_input_port. rewrite has_dot_app. cbn [has_dot]. rewrite orb_true_r. reflexivity. Qed.
+
 (* Look up a cell's primitive by name. *)
 Fixpoint cell_prim (name : string) (cells : list calyx_cell) : option string :=
   match cells with
@@ -266,6 +294,7 @@ with eval_port (fuel : nat) (width : nat) (regs : string -> nat) (pipe_regs : st
   match fuel with
   | 0 => 0
   | S f =>
+      if is_input_port port then regs port else
       let base := strip_out port in
       match cell_prim base cells with
       | Some prim =>
@@ -490,7 +519,7 @@ with exec_control (fuel : nat) (width : nat) (regs : string -> nat) (pipe_regs :
 
 Definition calyx_next_from (width : nat) (comp : calyx_component) (regs : string -> nat) : string -> nat :=
   match comp with
-  | calyx_Component name cells wires groups control =>
+  | calyx_Component name inputs cells wires groups control =>
       fst (exec_control fuel width regs (fun _ => 0) cells wires groups control)
   end.
 

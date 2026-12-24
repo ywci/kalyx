@@ -12,7 +12,7 @@ From Kalyx Require Import designs.counter designs.alu designs.subdemo
   designs.anddemo designs.ordemo designs.xordemo designs.nesteddemo
   designs.tworeg designs.toggle designs.invert designs.fromkoika
   designs.seqdemo designs.assigndemo designs.dsladd designs.dslseq
-  designs.dslcat designs.dslif designs.shiftdemo designs.dsllt designs.dslneq designs.dslsext designs.dslscmp designs.dslpack designs.dslshl designs.dsllsr designs.dslslice designs.dslasr designs.dslmul designs.dslgt designs.dslle designs.dslge designs.dslzext.
+  designs.dslcat designs.dslif designs.shiftdemo designs.dsllt designs.dslneq designs.dslsext designs.dslscmp designs.dslpack designs.dslshl designs.dsllsr designs.dslslice designs.dslasr designs.dslmul designs.dslgt designs.dslle designs.dslge designs.dslzext designs.inputdemo.
 
 (* Keep `2^width` symbolic: `Nat.pow`/`Nat.mul` unfold to exponential recursion. *)
 Opaque Nat.pow Nat.mul.
@@ -33,6 +33,11 @@ Lemma counter_semantic : forall regs,
   calyx_next_from 32 (kalyx_compile counter) regs =
   fst (exec_action 32 (k_body counter) regs empty_env).
 Proof. intro regs. unfold calyx_next_from, kalyx_compile, kalyx_wires, kalyx_groups, schedule_to_control, counter. simpl. reflexivity. Qed.
+
+Lemma inputdemo_semantic : forall regs,
+  calyx_next_from 32 (kalyx_compile inputdemo) regs =
+  fst (exec_action 32 (k_body inputdemo) regs empty_env).
+Proof. intro regs. unfold calyx_next_from, kalyx_compile, kalyx_wires, kalyx_groups, schedule_to_control, inputdemo. simpl. reflexivity. Qed.
 
 Lemma alu_semantic : forall regs,
   calyx_next_from 32 (kalyx_compile alu) regs =

@@ -1,0 +1,16 @@
+import "primitives/core.futil";
+component inputdemo<"toplevel"=1>(ra: 32) -> () {
+  cells {
+    r = std_reg(32);
+  }
+  wires {
+    group update {
+      r.in = ra;
+      r.write_en = 1'd1;
+      update[done] = r.done;
+    }
+  }
+  control {
+    seq { update; }
+  }
+}

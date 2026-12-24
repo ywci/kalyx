@@ -21,7 +21,7 @@ let design =
 let unsupported_marker = "__UNSUPPORTED__"
 
 let unsupported comp =
-  let Calyx_Component (_, cells, _, _, _) = comp in
+  let Calyx_Component (_, _, cells, _, _, _) = comp in
   let rec go = function
     | [] -> None
     | Calyx_Cell (n, _, _) :: rest ->

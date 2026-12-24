@@ -23,7 +23,7 @@ Definition dslslice_reg_name (r : dslslice_reg_t) : string :=
   match r with KRa => "ra" | KRb => "rb" | KR1 => "r1" | KR8 => "r8" end.
 
 Definition dslslice_sel_body : k_design :=
-  {| k_name := "dslslice_sel"; k_width := 32; k_regs := (cons "r1" (cons "ra" (cons "rb" nil))); k_init := (fun _ => 0);
+  {| k_name := "dslslice_sel"; k_inputs := nil; k_width := 32; k_regs := (cons "r1" (cons "ra" (cons "rb" nil))); k_init := (fun _ => 0);
      k_body := desugar_action dslslice_Rf empty_Sigma dslslice_reg_name (dslslice_rules KWSel) |}.
 
 Lemma dslslice_sel : k_body dslslice_sel_body =
@@ -31,7 +31,7 @@ Lemma dslslice_sel : k_body dslslice_sel_body =
 Proof. vm_compute. reflexivity. Qed.
 
 Definition dslslice_islice_body : k_design :=
-  {| k_name := "dslslice_islice"; k_width := 32; k_regs := (cons "r8" (cons "ra" (cons "rb" nil))); k_init := (fun _ => 0);
+  {| k_name := "dslslice_islice"; k_inputs := nil; k_width := 32; k_regs := (cons "r8" (cons "ra" (cons "rb" nil))); k_init := (fun _ => 0);
      k_body := desugar_action dslslice_Rf empty_Sigma dslslice_reg_name (dslslice_rules KWSlice) |}.
 
 Lemma dslslice_islice : k_body dslslice_islice_body =

@@ -24,8 +24,12 @@ Inductive calyx_control :=
 | calyx_Enable (g : string) : calyx_control
 | calyx_If (cond : calyx_rhs) (tb fb : calyx_control) : calyx_control.
 
+(* A component input port: its name and bit width. *)
+Definition calyx_port := (string * nat)%type.
+
 Inductive calyx_component :=
-| calyx_Component (name : string) (cells : list calyx_cell)
+| calyx_Component (name : string) (inputs : list calyx_port)
+                  (cells : list calyx_cell)
                   (wires : list calyx_connection)
                   (groups : list calyx_group) (control : calyx_control)
   : calyx_component.

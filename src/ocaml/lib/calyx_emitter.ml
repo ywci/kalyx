@@ -49,12 +49,18 @@ let needs_binary_operators cells0 =
       | _ -> false)
     cells0
 
-let string_of_component (Calyx_Component (name, cells0, wires0, groups, control)) =
+let string_of_ports inputs0 =
+  "("
+  ^ String.concat ", "
+      (List.map (fun (n, w) -> n ^ ": " ^ string_of_int w) inputs0)
+  ^ ")"
+
+let string_of_component (Calyx_Component (name, inputs0, cells0, wires0, groups, control)) =
   "import \"primitives/core.futil\";\n"
   ^ (if needs_binary_operators cells0
      then "import \"primitives/binary_operators.futil\";\n"
      else "")
-  ^ "component " ^ name ^ "<\"toplevel\"=1>() -> () {\n"
+  ^ "component " ^ name ^ "<\"toplevel\"=1>" ^ string_of_ports inputs0 ^ " -> () {\n"
   ^ "  cells {\n"
   ^ String.concat "\n" (List.map string_of_cell cells0)
   ^ "\n  }\n"

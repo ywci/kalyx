@@ -20,7 +20,7 @@ Definition dsllt_reg_name (r : dsllt_reg_t) : string :=
   match r with KR => "r" end.
 
 Definition dsllt : k_design :=
-  {| k_name := "dsllt"; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
+  {| k_name := "dsllt"; k_inputs := nil; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
      k_body := desugar_action dsllt_Rf empty_Sigma dsllt_reg_name (dsllt_rules KW) |}.
 
 Lemma dsllt_lt : k_body dsllt =

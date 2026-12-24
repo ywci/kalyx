@@ -22,7 +22,7 @@ Definition dslcat_reg_name (r : dslcat_reg_t) : string :=
   match r with KRa => "ra" | KRb => "rb" | KR => "r" end.
 
 Definition dslcat : k_design :=
-  {| k_name := "dslcat"; k_width := 32; k_regs := (cons "r" (cons "ra" (cons "rb" nil))); k_init := (fun _ => 0);
+  {| k_name := "dslcat"; k_inputs := nil; k_width := 32; k_regs := (cons "r" (cons "ra" (cons "rb" nil))); k_init := (fun _ => 0);
      k_body := desugar_action dslcat_Rf empty_Sigma dslcat_reg_name (dslcat_rules KW) |}.
 
 Lemma dslcat_cat : k_body dslcat =

@@ -20,7 +20,7 @@ Definition dslneq_reg_name (r : dslneq_reg_t) : string :=
   match r with KR => "r" end.
 
 Definition dslneq : k_design :=
-  {| k_name := "dslneq"; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
+  {| k_name := "dslneq"; k_inputs := nil; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
      k_body := desugar_action dslneq_Rf empty_Sigma dslneq_reg_name (dslneq_rules KW) |}.
 
 Lemma dslneq_neq : k_body dslneq =

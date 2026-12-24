@@ -23,7 +23,7 @@ Definition dslgt_reg_name (r : dslgt_reg_t) : string :=
   match r with KRa => "ra" | KRb => "rb" | KR => "r" end.
 
 Definition dslgt : k_design :=
-  {| k_name := "dslgt"; k_width := 32; k_regs := (cons "r" (cons "ra" (cons "rb" nil))); k_init := (fun _ => 0);
+  {| k_name := "dslgt"; k_inputs := nil; k_width := 32; k_regs := (cons "r" (cons "ra" (cons "rb" nil))); k_init := (fun _ => 0);
      k_body := desugar_action dslgt_Rf empty_Sigma dslgt_reg_name (dslgt_rules KW) |}.
 
 Lemma dslgt_gt : k_body dslgt =

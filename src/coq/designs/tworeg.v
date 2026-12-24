@@ -4,7 +4,7 @@ From Kalyx Require Import KalyxCore KalyxSource.
 Open Scope string_scope.
 
 Definition tworeg : k_design :=
-  {| k_name := "tworeg"; k_width := 32;
+  {| k_name := "tworeg"; k_inputs := nil; k_width := 32;
      k_regs := (cons "ra" (cons "rb" nil));
      k_init := (fun _ => 0);
      k_body := KSeq (KWrite "ra" (KBinop "add" (KRead "rb") (KConst 1)))

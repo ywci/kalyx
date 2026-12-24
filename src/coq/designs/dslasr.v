@@ -21,7 +21,7 @@ Definition dslasr_reg_name (r : dslasr_reg_t) : string :=
   match r with KRa => "ra" | KRb => "rb" | KR => "r" end.
 
 Definition dslasr : k_design :=
-  {| k_name := "dslasr"; k_width := 32; k_regs := (cons "r" (cons "ra" (cons "rb" nil))); k_init := (fun _ => 0);
+  {| k_name := "dslasr"; k_inputs := nil; k_width := 32; k_regs := (cons "r" (cons "ra" (cons "rb" nil))); k_init := (fun _ => 0);
      k_body := desugar_action dslasr_Rf empty_Sigma dslasr_reg_name (dslasr_rules KW) |}.
 
 Lemma dslasr_asr : k_body dslasr =

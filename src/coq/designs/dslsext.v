@@ -20,7 +20,7 @@ Definition dslsext_reg_name (r : dslsext_reg_t) : string :=
   match r with KR => "r" end.
 
 Definition dslsext : k_design :=
-  {| k_name := "dslsext"; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
+  {| k_name := "dslsext"; k_inputs := nil; k_width := 32; k_regs := (cons "r" nil); k_init := (fun _ => 0);
      k_body := desugar_action dslsext_Rf empty_Sigma dslsext_reg_name (dslsext_rules KW) |}.
 
 Lemma dslsext_sext : k_body dslsext =
