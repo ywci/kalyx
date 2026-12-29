@@ -17,11 +17,11 @@ let () =
   check "registry names are inputdemo, counter, alu, subdemo, anddemo, ordemo, xordemo, nesteddemo, tworeg, toggle, invert, fromkoika, seqdemo, assigndemo, dsladd, dslseq, dslif, shiftdemo, dsllt, dslcat, dslneq, dslsext, dslscmp, dslpack, dslshl, dsllsr, dslslice_sel, dslslice_islice, dslasr, dslmul, dslgt, dslle, dslge, dslzext"
     (List.map fst kalyx_registry = ["inputdemo"; "counter"; "alu"; "subdemo"; "anddemo"; "ordemo"; "xordemo"; "nesteddemo"; "tworeg"; "toggle"; "invert"; "fromkoika"; "seqdemo"; "assigndemo"; "dsladd"; "dslseq"; "dslif"; "shiftdemo"; "dsllt"; "dslcat"; "dslneq"; "dslsext"; "dslscmp"; "dslpack"; "dslshl"; "dsllsr"; "dslslice_sel"; "dslslice_islice"; "dslasr"; "dslmul"; "dslgt"; "dslle"; "dslge"; "dslzext"]);
   check "registry keys match component names"
-    (List.for_all (fun (n, Calyx_Component (cn, _, _, _, _, _)) -> String.equal n cn) kalyx_registry);
+    (List.for_all (fun (n, Calyx_Component (cn, _, _, _, _, _, _)) -> String.equal n cn) kalyx_registry);
 
   (* counter : r := r + 1 *)
   let counter = List.assoc "counter" kalyx_registry in
-  let Calyx_Component (name, _, cells, wires, groups, control) = counter in
+  let Calyx_Component (name, _, cells, wires, groups, control, _) = counter in
   check "component name = counter" (name = "counter");
   (match cells with
    | [ Calyx_Cell ("r", "std_reg", 32); Calyx_Cell ("add", "std_add", 32) ] ->
@@ -42,7 +42,7 @@ let () =
 
   (* alu : r := r + 2 *)
   let alu = List.assoc "alu" kalyx_registry in
-  let Calyx_Component (alname, _, alcells, alwires, algroups, alcontrol) = alu in
+  let Calyx_Component (alname, _, alcells, alwires, algroups, alcontrol, _) = alu in
   check "alu name" (alname = "alu");
   (match alcells with
    | [ Calyx_Cell ("r", "std_reg", 32); Calyx_Cell ("add", "std_add", 32) ] ->
@@ -66,7 +66,7 @@ let () =
      always std_add. *)
   let check_binop name cell comp cst =
     let d = List.assoc name kalyx_registry in
-    let Calyx_Component (n, _, cells, wires, groups, control) = d in
+    let Calyx_Component (n, _, cells, wires, groups, control, _) = d in
     check (name ^ " name") (n = name);
     (match cells with
      | [ Calyx_Cell ("r", "std_reg", 32); Calyx_Cell (cn, ccomp, 32) ] ->
@@ -92,7 +92,7 @@ let () =
 
   (* nesteddemo : r := (r + 1) + 2 — nested binops get distinct cells (add, addx) *)
   let nesteddemo = List.assoc "nesteddemo" kalyx_registry in
-  let Calyx_Component (nname, _, ncells, nwires, ngroups, ncontrol) = nesteddemo in
+  let Calyx_Component (nname, _, ncells, nwires, ngroups, ncontrol, _) = nesteddemo in
   check "nesteddemo name" (nname = "nesteddemo");
   (match ncells with
    | [ Calyx_Cell ("r", "std_reg", 32); Calyx_Cell ("addx", "std_add", 32); Calyx_Cell ("add", "std_add", 32) ] ->
@@ -115,7 +115,7 @@ let () =
 
   (* tworeg : ra := rb + 1; rb := ra + 2 (two registers, two binops) *)
   let tworeg = List.assoc "tworeg" kalyx_registry in
-  let Calyx_Component (trname, _, trcells, trwires, trgroups, trcontrol) = tworeg in
+  let Calyx_Component (trname, _, trcells, trwires, trgroups, trcontrol, _) = tworeg in
   check "tworeg name" (trname = "tworeg");
   (match trcells with
    | [ Calyx_Cell ("ra", "std_reg", 32); Calyx_Cell ("rb", "std_reg", 32);
@@ -140,7 +140,7 @@ let () =
 
   (* toggle : if r then r := 0 else r := 1 *)
   let toggle = List.assoc "toggle" kalyx_registry in
-  let Calyx_Component (tname, _, tcells, _twires, tgroups, tcontrol) = toggle in
+  let Calyx_Component (tname, _, tcells, _twires, tgroups, tcontrol, _) = toggle in
   check "toggle name" (tname = "toggle");
   check "toggle has 1 cell" (List.length tcells = 1);
   (match tgroups, tcontrol with
@@ -161,7 +161,7 @@ let () =
 
   (* invert : r := ~r *)
   let invert = List.assoc "invert" kalyx_registry in
-  let Calyx_Component (iname, _, icells, iwires, igroups, _icontrol) = invert in
+  let Calyx_Component (iname, _, icells, iwires, igroups, _icontrol, _) = invert in
   check "invert name" (iname = "invert");
   check "invert has 2 cells (r + inv)" (List.length icells = 2);
   (match iwires, igroups with
@@ -177,7 +177,7 @@ let () =
 
   (* fromkoika : r := 42 (via the real Koika frontend DSL) *)
   let fromkoika = List.assoc "fromkoika" kalyx_registry in
-  let Calyx_Component (fname, _, fcells, _fwires, fgroups, _fcontrol) = fromkoika in
+  let Calyx_Component (fname, _, fcells, _fwires, fgroups, _fcontrol, _) = fromkoika in
   check "fromkoika name" (fname = "fromkoika");
   check "fromkoika has 1 cell (r only)" (List.length fcells = 1);
   (match fgroups with
@@ -192,7 +192,7 @@ let () =
 
   (* seqdemo : r := 1; r := 2  (flattened seq) *)
   let seqdemo = List.assoc "seqdemo" kalyx_registry in
-  let Calyx_Component (sname, _, _scells, _swires, sgroups, scontrol) = seqdemo in
+  let Calyx_Component (sname, _, _scells, _swires, sgroups, scontrol, _) = seqdemo in
   check "seqdemo name" (sname = "seqdemo");
   (match sgroups, scontrol with
    | [ Calyx_Group ("updatea", aconns); Calyx_Group ("updateb", bconns) ],
@@ -210,7 +210,7 @@ let () =
 
   (* assigndemo : tmp := 7; r := tmp  (KAssign contributes no control step) *)
   let assigndemo = List.assoc "assigndemo" kalyx_registry in
-  let Calyx_Component (aname, _, _acells, awires, agroups, acontrol) = assigndemo in
+  let Calyx_Component (aname, _, _acells, awires, agroups, acontrol, _) = assigndemo in
   check "assigndemo name" (aname = "assigndemo");
   (match awires, agroups, acontrol with
    | [ Calyx_Conn ("tmp.in", Calyx_Const (32, 7)) ],
@@ -227,7 +227,7 @@ let () =
   (* dsladd/dslseq/dslif: defined in the real Kōika frontend DSL
      ({{ ... }}), desugared and lowered end-to-end. *)
   let dsladd = List.assoc "dsladd" kalyx_registry in
-  let Calyx_Component (daname, _, dacells, dawires, dagroups, dacontrol) = dsladd in
+  let Calyx_Component (daname, _, dacells, dawires, dagroups, dacontrol, _) = dsladd in
   check "dsladd name" (daname = "dsladd");
   (match dacells with
    | [ Calyx_Cell ("r", "std_reg", 32); Calyx_Cell ("add", "std_add", 32) ] ->
@@ -246,7 +246,7 @@ let () =
    | _ -> check "dsladd connections correct" false);
 
   let dslseq = List.assoc "dslseq" kalyx_registry in
-  let Calyx_Component (dsname, _, _dscells, _dswires, dsgroups, dscontrol) = dslseq in
+  let Calyx_Component (dsname, _, _dscells, _dswires, dsgroups, dscontrol, _) = dslseq in
   check "dslseq name" (dsname = "dslseq");
   (match dsgroups, dscontrol with
    | [ Calyx_Group ("updatea", ca); Calyx_Group ("updateb", cb) ],
@@ -262,7 +262,7 @@ let () =
 
   (* dslcat : r := ra ++ rb — concat lowers DIRECTLY to a std_cat cell. *)
   let dslcat = List.assoc "dslcat" kalyx_registry in
-  let Calyx_Component (dcname, _, dccells, dcwires, dcgroups, dccontrol) = dslcat in
+  let Calyx_Component (dcname, _, dccells, dcwires, dcgroups, dccontrol, _) = dslcat in
   check "dslcat name" (dcname = "dslcat");
   (match dccells with
    | [ Calyx_Cell ("r", "std_reg", 32); Calyx_Cell ("ra", "std_reg", 32);
@@ -285,7 +285,7 @@ let () =
 
   (* dslzext : r := zeroExtend(ra) — ZExtL lowers DIRECTLY to a std_pad cell. *)
   let dslzext = List.assoc "dslzext" kalyx_registry in
-  let Calyx_Component (dzname, _, dzcells, dzwires, dzgroups, dzcontrol) = dslzext in
+  let Calyx_Component (dzname, _, dzcells, dzwires, dzgroups, dzcontrol, _) = dslzext in
   check "dslzext name" (dzname = "dslzext");
   (match dzcells with
    | [ Calyx_Cell ("r", "std_reg", 32); Calyx_Cell ("ra", "std_reg", 32);
@@ -306,7 +306,7 @@ let () =
 
   (* dslscmp : signed <s comparison lowers DIRECTLY to a std_slt cell. *)
   let dslscmp = List.assoc "dslscmp" kalyx_registry in
-  let Calyx_Component (dsname, _, dscells, _, dsgroups, _) = dslscmp in
+  let Calyx_Component (dsname, _, dscells, _, dsgroups, _, _) = dslscmp in
   check "dslscmp name" (dsname = "dslscmp");
   check "dslscmp cells: r/ra/rb regs + std_slt(32)"
     (List.mem (Calyx_Cell ("r", "std_reg", 32)) dscells
@@ -318,7 +318,7 @@ let () =
 
   (* dslasr : >>> lowers DIRECTLY to a std_srsh cell. *)
   let dslasr = List.assoc "dslasr" kalyx_registry in
-  let Calyx_Component (darname, _, darcells, _, dargroups, _) = dslasr in
+  let Calyx_Component (darname, _, darcells, _, dargroups, _, _) = dslasr in
   check "dslasr name" (darname = "dslasr");
   check "dslasr cells: r/ra/rb regs + std_srsh(32)"
     (List.mem (Calyx_Cell ("r", "std_reg", 32)) darcells
@@ -330,7 +330,7 @@ let () =
 
   (* dslsext : sext lowers DIRECTLY to a std_signext cell. *)
   let dslsext = List.assoc "dslsext" kalyx_registry in
-  let Calyx_Component (dsename, _, dsecells, _, dsegroups, _) = dslsext in
+  let Calyx_Component (dsename, _, dsecells, _, dsegroups, _, _) = dslsext in
   check "dslsext name" (dsename = "dslsext");
   check "dslsext cells: r reg + std_signext(32,32)"
     (List.mem (Calyx_Cell ("r", "std_reg", 32)) dsecells
@@ -339,7 +339,7 @@ let () =
   check "dslsext has one update group" (List.length dsegroups = 1);
 
   let dslif = List.assoc "dslif" kalyx_registry in
-  let Calyx_Component (diname, _, dicells, diwires, digroups, dicontrol) = dslif in
+  let Calyx_Component (diname, _, dicells, diwires, digroups, dicontrol, _) = dslif in
   check "dslif name" (diname = "dslif");
   check "dslif has r + eq cells"
     (List.mem (Calyx_Cell ("r", "std_reg", 32)) dicells
@@ -361,7 +361,7 @@ let () =
   (* GAP 3: an unsupported construct must be marked loudly (a
      "__UNSUPPORTED__*" cell), not silently defaulted to KConst 0 / KSkip. *)
   let bad = { k_inputs = []; k_name = "bad"; k_width = 32; k_regs = ["r"]; k_init = (fun _ -> 0); k_body = KUnsupported "Bind" } in
-  let Calyx_Component (_, _, bcells, bwires, bgroups, bcontrol) = kalyx_compile bad in
+  let Calyx_Component (_, _, bcells, bwires, bgroups, bcontrol, _) = kalyx_compile bad in
   check "unsupported construct marked loudly"
     (List.mem (Calyx_Cell ("__UNSUPPORTED__Bind", "std_wire", 0)) bcells);
   check "unsupported action emits no wires/groups/control"
@@ -374,7 +374,7 @@ let () =
   (* eqdemo : r := (r == 42) — "eq" maps to the "eq"/std_eq cell *)
   let eqdemo = { k_inputs = []; k_name = "eqdemo"; k_width = 32; k_regs = ["r"]; k_init = (fun _ -> 0);
                  k_body = KWrite ("r", KBinop ("eq", KRead "r", KConst 42)) } in
-  let Calyx_Component (_, _, ecells, ewires, egroups, _) = kalyx_compile eqdemo in
+  let Calyx_Component (_, _, ecells, ewires, egroups, _, _) = kalyx_compile eqdemo in
   check "eqdemo has r/std_reg + eq/std_eq cells"
     (List.mem (Calyx_Cell ("r", "std_reg", 32)) ecells
      && List.mem (Calyx_Cell ("eq", "std_eq", 32)) ecells
@@ -394,7 +394,7 @@ let () =
   let ifconddemo = { k_inputs = []; k_name = "ifconddemo"; k_width = 32; k_regs = ["r"]; k_init = (fun _ -> 0);
                      k_body = KIf (KBinop ("eq", KRead "r", KConst 0),
                                    KWrite ("r", KConst 1), KWrite ("r", KConst 2)) } in
-  let Calyx_Component (_, _, fccells, fcwires, fcgroups, fccontrol) = kalyx_compile ifconddemo in
+  let Calyx_Component (_, _, fccells, fcwires, fcgroups, fccontrol, _) = kalyx_compile ifconddemo in
   check "ifconddemo has r + eq cells"
     (List.mem (Calyx_Cell ("r", "std_reg", 32)) fccells
      && List.mem (Calyx_Cell ("eq", "std_eq", 32)) fccells
@@ -416,7 +416,7 @@ let () =
   let assignadd = { k_inputs = []; k_name = "assignadd"; k_width = 32; k_regs = ["r"]; k_init = (fun _ -> 0);
                     k_body = KSeq (KAssign ("tmp", KBinop ("add", KConst 1, KConst 2)),
                                    KWrite ("r", KVar "tmp")) } in
-  let Calyx_Component (_, _, aacells, aawires, aagroups, aacontrol) = kalyx_compile assignadd in
+  let Calyx_Component (_, _, aacells, aawires, aagroups, aacontrol, _) = kalyx_compile assignadd in
   check "assignadd cells (r + add + tmp std_wire)"
     (List.mem (Calyx_Cell ("r", "std_reg", 32)) aacells
      && List.mem (Calyx_Cell ("add", "std_add", 32)) aacells
@@ -439,7 +439,7 @@ let () =
   (* varwrite : r := tmp — KVar lowers to a std_wire cell + tmp.out read *)
   let varwrite = { k_inputs = []; k_name = "varwrite"; k_width = 32; k_regs = ["r"]; k_init = (fun _ -> 0);
                    k_body = KWrite ("r", KVar "tmp") } in
-  let Calyx_Component (_, _, vcells, _, vgroups, vcontrol) = kalyx_compile varwrite in
+  let Calyx_Component (_, _, vcells, _, vgroups, vcontrol, _) = kalyx_compile varwrite in
   check "varwrite cells (r + tmp std_wire)"
     (List.mem (Calyx_Cell ("r", "std_reg", 32)) vcells
      && List.mem (Calyx_Cell ("tmp", "std_wire", 32)) vcells
@@ -457,7 +457,7 @@ let () =
   (* skipdemo : empty body — lowers to an empty component shell *)
   let skipdemo = { k_inputs = []; k_name = "skipdemo"; k_width = 32; k_regs = ["r"]; k_init = (fun _ -> 0);
                    k_body = KSkip } in
-  let Calyx_Component (_, _, skcells, skwires, skgroups, skcontrol) = kalyx_compile skipdemo in
+  let Calyx_Component (_, _, skcells, skwires, skgroups, skcontrol, _) = kalyx_compile skipdemo in
   check "skipdemo lowers to an empty body"
     (match skcells, skwires, skgroups, skcontrol with
      | [ Calyx_Cell ("r", "std_reg", 32) ], [], [], Calyx_Seq [] -> true
@@ -466,7 +466,7 @@ let () =
   (* deepnest : r := ((r + 1) + 2) + 3 — three distinct add cells *)
   let deepnest = { k_inputs = []; k_name = "deepnest"; k_width = 32; k_regs = ["r"]; k_init = (fun _ -> 0);
                    k_body = KWrite ("r", KBinop ("add", KBinop ("add", KBinop ("add", KRead "r", KConst 1), KConst 2), KConst 3)) } in
-  let Calyx_Component (_, _, dcells, dwires, _, _) = kalyx_compile deepnest in
+  let Calyx_Component (_, _, dcells, dwires, _, _, _) = kalyx_compile deepnest in
   check "deepnest has three unique add cells"
     (List.mem (Calyx_Cell ("add", "std_add", 32)) dcells
      && List.mem (Calyx_Cell ("addx", "std_add", 32)) dcells
@@ -485,7 +485,7 @@ let () =
      this is structural-only. *)
   let unknownbinop = { k_inputs = []; k_name = "unknownbinop"; k_width = 32; k_regs = ["r"]; k_init = (fun _ -> 0);
                        k_body = KWrite ("r", KBinop ("foo", KRead "r", KConst 1)) } in
-  let Calyx_Component (_, _, ucells, uwires, _, _) = kalyx_compile unknownbinop in
+  let Calyx_Component (_, _, ucells, uwires, _, _, _) = kalyx_compile unknownbinop in
   check "unknown binop falls back to add/std_add"
     (List.mem (Calyx_Cell ("add", "std_add", 32)) ucells && List.length ucells = 2);
   (match uwires with
@@ -496,7 +496,7 @@ let () =
   (* Logical shifts: lsl/lsr lower to std_lsh/std_rsh (not the add fallback). *)
   let shiftl = { k_inputs = []; k_name = "shiftl"; k_width = 32; k_regs = ["r"]; k_init = (fun _ -> 0);
                  k_body = KWrite ("r", KBinop ("lsl", KRead "r", KConst 1)) } in
-  let Calyx_Component (_, _, shlcells, shlwires, _, _) = kalyx_compile shiftl in
+  let Calyx_Component (_, _, shlcells, shlwires, _, _, _) = kalyx_compile shiftl in
   check "lsl lowers to lsh/std_lsh"
     (List.mem (Calyx_Cell ("lsh", "std_lsh", 32)) shlcells && List.length shlcells = 2);
   (match shlwires with
@@ -506,7 +506,7 @@ let () =
 
   let shiftr = { k_inputs = []; k_name = "shiftr"; k_width = 32; k_regs = ["r"]; k_init = (fun _ -> 0);
                  k_body = KWrite ("r", KBinop ("lsr", KRead "r", KConst 1)) } in
-  let Calyx_Component (_, _, shrcells, shrwires, _, _) = kalyx_compile shiftr in
+  let Calyx_Component (_, _, shrcells, shrwires, _, _, _) = kalyx_compile shiftr in
   check "lsr lowers to rsh/std_rsh"
     (List.mem (Calyx_Cell ("rsh", "std_rsh", 32)) shrcells && List.length shrcells = 2);
   (match shrwires with
@@ -518,7 +518,7 @@ let () =
   let check_cmp name cell comp =
     let d = { k_inputs = []; k_name = name; k_width = 32; k_regs = ["r"]; k_init = (fun _ -> 0);
               k_body = KWrite ("r", KBinop (name, KRead "r", KConst 1)) } in
-    let Calyx_Component (_, _, ccells, cwires, _, _) = kalyx_compile d in
+    let Calyx_Component (_, _, ccells, cwires, _, _, _) = kalyx_compile d in
     check (name ^ " lowers to " ^ cell ^ "/" ^ comp)
       (List.mem (Calyx_Cell (cell, comp, 32)) ccells && List.length ccells = 2);
     (match cwires with
@@ -534,7 +534,7 @@ let () =
   (* unsup_expr : r := <unsupported> — marker cell + loud zero-width constant *)
   let unsup_expr = { k_inputs = []; k_name = "unsup_expr"; k_width = 32; k_regs = ["r"]; k_init = (fun _ -> 0);
                      k_body = KWrite ("r", KUnsupportedE "ExternalCall") } in
-  let Calyx_Component (_, _, uecells, _, uegroups, _) = kalyx_compile unsup_expr in
+  let Calyx_Component (_, _, uecells, _, uegroups, _, _) = kalyx_compile unsup_expr in
   check "unsupported expression marked loudly"
     (List.mem (Calyx_Cell ("__UNSUPPORTED__ExternalCall", "std_wire", 0)) uecells);
   (match uegroups with
@@ -557,7 +557,7 @@ let () =
   (* regcopy: direct register-to-register copy (KRead as the whole rhs). *)
   let regcopy = { k_inputs = []; k_name = "regcopy"; k_width = 32; k_regs = ["ra"; "rb"]; k_init = (fun _ -> 0);
                   k_body = KWrite ("ra", KRead "rb") } in
-  let Calyx_Component (_, _, rgcells, rgwires, rggroups, rgcontrol) = kalyx_compile regcopy in
+  let Calyx_Component (_, _, rgcells, rgwires, rggroups, rgcontrol, _) = kalyx_compile regcopy in
   check "regcopy cells (two std_reg, no operator cells)"
     (List.mem (Calyx_Cell ("ra", "std_reg", 32)) rgcells
      && List.mem (Calyx_Cell ("rb", "std_reg", 32)) rgcells
@@ -576,7 +576,7 @@ let () =
      gets the "x" suffix (addx), interleaving inv/add cells correctly. *)
   let unopbinop = { k_inputs = []; k_name = "unopbinop"; k_width = 32; k_regs = ["r"]; k_init = (fun _ -> 0);
                     k_body = KWrite ("r", KUnop ("not", KBinop ("add", KRead "r", KConst 1))) } in
-  let Calyx_Component (_, _, ubcells, ubwires, _, _) = kalyx_compile unopbinop in
+  let Calyx_Component (_, _, ubcells, ubwires, _, _, _) = kalyx_compile unopbinop in
   check "unopbinop cells (inv + addx)"
     (List.mem (Calyx_Cell ("inv", "std_not", 32)) ubcells
      && List.mem (Calyx_Cell ("addx", "std_add", 32)) ubcells
@@ -707,7 +707,7 @@ let () =
      && contains text "component counter<\"toplevel\"=1>() -> () {");
   check "emitter renders input ports"
     (let t = Calyx_emitter.string_of_component
-               (Calyx_Component ("foo", [ ("in0", 32); ("in1", 8) ], [], [], [], Calyx_Seq [])) in
+               (Calyx_Component ("foo", [ ("in0", 32); ("in1", 8) ], [], [], [], Calyx_Seq [], (fun _ -> 0))) in
      contains t "component foo<\"toplevel\"=1>(in0: 32, in1: 8) -> () {");
   check "emitter renders cells and a const rhs"
     (contains text "r = std_reg(32);" && contains text "add = std_add(32);"
@@ -731,8 +731,11 @@ let () =
     (Calyx_emitter.string_of_wire (Calyx_Conn ("a.in", Calyx_Sig "b.out"))
      = "    a.in = b.out;");
   check "emitter renders a cell"
-    (Calyx_emitter.string_of_cell (Calyx_Cell ("r", "std_reg", 32))
+    (Calyx_emitter.string_of_cell (fun _ -> 0) (Calyx_Cell ("r", "std_reg", 32))
      = "    r = std_reg(32);");
+  check "emitter renders an init cell"
+    (Calyx_emitter.string_of_cell (fun _ -> 5) (Calyx_Cell ("r", "std_reg", 32))
+     = "    r = std_reg_init(32, 5);");
 
   if !failures = 0 then Printf.printf "All unit tests passed.\n"
   else (Printf.eprintf "%d failure(s)\n" !failures; exit 1)

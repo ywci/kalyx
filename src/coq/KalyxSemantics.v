@@ -519,7 +519,7 @@ with exec_control (fuel : nat) (width : nat) (regs : string -> nat) (pipe_regs :
 
 Definition calyx_next_from (width : nat) (comp : calyx_component) (regs : string -> nat) : string -> nat :=
   match comp with
-  | calyx_Component name inputs cells wires groups control =>
+  | calyx_Component name inputs cells wires groups control _init =>
       fst (exec_control fuel width regs (fun _ => 0) cells wires groups control)
   end.
 

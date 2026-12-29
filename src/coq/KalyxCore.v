@@ -220,4 +220,4 @@ Definition schedule_to_control (d : k_design) : calyx_control :=
   let '(_, (_, _, cs)) := lower_action (k_width d) 0 "update" (k_body d) in cs.
 
 Definition kalyx_compile (d : k_design) : calyx_component :=
-  calyx_Component (k_name d) (k_inputs d) (kalyx_cells d) (kalyx_wires d) (kalyx_groups d) (schedule_to_control d).
+  calyx_Component (k_name d) (k_inputs d) (kalyx_cells d) (kalyx_wires d) (kalyx_groups d) (schedule_to_control d) (k_init d).

@@ -17,7 +17,7 @@ koika_commit = ""
 calyx_repo = "https://github.com/calyxir/calyx"
 calyx_version = ""
 interscope_repo = "https://github.com/ywci/interscope"
-interscope_commit = ""
+interscope_commit = "a6277259c5e9c57b250ef2db38ebcac5b62190cf"
 
 [logic]
 prefix = "Kalyx"

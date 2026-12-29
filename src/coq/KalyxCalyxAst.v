@@ -32,4 +32,5 @@ Inductive calyx_component :=
                   (cells : list calyx_cell)
                   (wires : list calyx_connection)
                   (groups : list calyx_group) (control : calyx_control)
+                  (init : string -> nat)
   : calyx_component.

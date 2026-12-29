@@ -16,11 +16,11 @@ module:
       initial: 0
     - name: dslcat_ra
       kind: register
-      type: "bits<32>"
+      type: "bits<16>"
       initial: 0
     - name: dslcat_rb
       kind: register
-      type: "bits<32>"
+      type: "bits<16>"
       initial: 0
   rules:
     - name: dslcat_rule
