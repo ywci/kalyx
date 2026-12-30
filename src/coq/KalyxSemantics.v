@@ -74,6 +74,7 @@ Fixpoint eval_expr (width : nat) (regs : string -> nat) (env : wire_env) (e : k_
       if String.eqb op "not"
       then (Nat.pow 2 width - 1) - eval_expr width regs env e
       else 0
+  | KMemRead _ _ => 0
   | KUnsupportedE _ => 0
   end.
 
@@ -91,11 +92,91 @@ Fixpoint exec_action (width : nat) (a : k_action) (regs : string -> nat) (env : 
       if Nat.eqb (eval_expr width regs env c) 0
       then exec_action width fb regs env
       else exec_action width tb regs env
+  | KMemWrite _ _ _ => (regs, env)
   | KSkip => (regs, env)
   | KUnsupported _ => (regs, env)
   end.
 
+Definition mem_update (mems : string -> nat -> nat) (mem : string) (addr data : nat) : string -> nat -> nat :=
+  fun m a => if String.eqb m mem then (if Nat.eqb a addr then data else mems m a) else mems m a.
+
+Fixpoint eval_expr_mem (width : nat) (regs : string -> nat) (mems : string -> nat -> nat) (env : wire_env) (e : k_expr) : nat :=
+  match e with
+  | KConst v => v
+  | KVar name => env name
+  | KRead r => regs r
+  | KInput i => regs i
+  | KBinop op l r =>
+      let lv := eval_expr_mem width regs mems env l in
+      let rv := eval_expr_mem width regs mems env r in
+      let m := Nat.pow 2 width in
+      if String.eqb op "add" then Nat.modulo (lv + rv) m
+      else if String.eqb op "sub" then Nat.modulo (lv + m - rv) m
+      else if String.eqb op "and" then Nat.land lv rv
+      else if String.eqb op "or" then Nat.lor lv rv
+      else if String.eqb op "xor" then Nat.lxor lv rv
+      else if String.eqb op "eq" then if Nat.eqb lv rv then 1 else 0
+      else if String.eqb op "lsl" then Nat.modulo (Nat.shiftl lv rv) m
+      else if String.eqb op "lsr" then Nat.shiftr lv rv
+      else if String.eqb op "lt" then if Nat.ltb lv rv then 1 else 0
+      else if String.eqb op "le" then if Nat.leb lv rv then 1 else 0
+      else if String.eqb op "gt" then if Nat.ltb rv lv then 1 else 0
+      else if String.eqb op "ge" then if Nat.leb rv lv then 1 else 0
+      else if String.eqb op "neq" then if Nat.eqb lv rv then 0 else 1
+      else if String.eqb op "slt" then if Nat.ltb (Nat.lxor lv (Nat.pow 2 (width - 1))) (Nat.lxor rv (Nat.pow 2 (width - 1))) then 1 else 0
+      else if String.eqb op "sle" then if Nat.leb (Nat.lxor lv (Nat.pow 2 (width - 1))) (Nat.lxor rv (Nat.pow 2 (width - 1))) then 1 else 0
+      else if String.eqb op "sgt" then if Nat.ltb (Nat.lxor rv (Nat.pow 2 (width - 1))) (Nat.lxor lv (Nat.pow 2 (width - 1))) then 1 else 0
+      else if String.eqb op "sge" then if Nat.leb (Nat.lxor rv (Nat.pow 2 (width - 1))) (Nat.lxor lv (Nat.pow 2 (width - 1))) then 1 else 0
+      else if String.eqb op "asr" then asr_value width lv rv
+      else 0
+  | KCat sz2 l r =>
+      Nat.modulo (Nat.shiftl (Nat.modulo (eval_expr_mem width regs mems env l) (Nat.pow 2 (width - sz2))) sz2
+                  + Nat.modulo (eval_expr_mem width regs mems env r) (Nat.pow 2 sz2)) (Nat.pow 2 width)
+  | KPad _ e => eval_expr_mem width regs mems env e
+  | KSext sz e => signext_value sz width (eval_expr_mem width regs mems env e)
+  | KUnop op e =>
+      if String.eqb op "not"
+      then (Nat.pow 2 width - 1) - eval_expr_mem width regs mems env e
+      else 0
+  | KMemRead mem addr => mems mem (eval_expr_mem width regs mems env addr)
+  | KUnsupportedE _ => 0
+  end.
+
+
+Fixpoint exec_action_mem (width : nat) (a : k_action) (regs : string -> nat) (mems : string -> nat -> nat) (env : wire_env) : (string -> nat) * (string -> nat -> nat) * wire_env :=
+  match a with
+  | KWrite reg e => (reg_update regs reg (eval_expr_mem width regs mems env e), mems, env)
+  | KAssign lhs e => (regs, mems, env_update env lhs (eval_expr_mem width regs mems env e))
+  | KSeq a1 a2 =>
+      let '(r1, m1, env1) := exec_action_mem width a1 regs mems env in
+      exec_action_mem width a2 r1 m1 env1
+  | KIf c tb fb =>
+      if Nat.eqb (eval_expr_mem width regs mems env c) 0
+      then exec_action_mem width fb regs mems env
+      else exec_action_mem width tb regs mems env
+  | KMemWrite mem addr data =>
+      (regs, mem_update mems mem (eval_expr_mem width regs mems env addr) (eval_expr_mem width regs mems env data), env)
+  | KSkip => (regs, mems, env)
+  | KUnsupported _ => (regs, mems, env)
+  end.
+
+
 Definition empty_env : wire_env := fun _ => 0.
+
+(* ---- memory-aware design semantics (used by the memory designs) ---- *)
+Definition design_next_mem (d : k_design) : string -> nat :=
+  fst (fst (exec_action_mem (k_width d) (k_body d) (k_init d) (k_mem_init d) empty_env)).
+
+Definition exec_step_mem (d : k_design) (regs : string -> nat) (mems : string -> nat -> nat)
+  : (string -> nat) * (string -> nat -> nat) :=
+  let '(r, m, _) := exec_action_mem (k_width d) (k_body d) regs mems empty_env in (r, m).
+
+Fixpoint design_run_mem (d : k_design) (n : nat) : (string -> nat) * (string -> nat -> nat) :=
+  match n with
+  | 0 => (k_init d, k_mem_init d)
+  | S n' => let '(r, m) := design_run_mem d n' in exec_step_mem d r m
+  end.
+
 
 Definition design_next (d : k_design) : string -> nat :=
   fst (exec_action (k_width d) (k_body d) (k_init d) empty_env).
@@ -213,6 +294,17 @@ Proof. intros. cbn [pipe_step]. apply pipe_shift_internal_0. Qed.
 (* Enough fuel for the deepest supported nesting (each binary-operator level
    consumes ~4 fuel for port resolution, plus the control-walk overhead). *)
 Definition fuel : nat := 32.
+
+
+(* Strip a fixed suffix, returning the base name if present. *)
+Definition strip_suffix (suffix : string) (s : string) : option string :=
+  let n := String.length s in
+  let m := String.length suffix in
+  if Nat.ltb m n then
+    if String.eqb (String.substring (n - m) m s) suffix then Some (String.substring 0 (n - m) s) else None
+  else None.
+
+(* Find a memory-write group's (mem, addr_rhs, data_rhs) by its `.write_en` conn. *)
 
 Fixpoint wire_lookup (port : string) (wires : list calyx_connection) : option calyx_rhs :=
   match wires with
@@ -428,6 +520,20 @@ Fixpoint find_conn (port : string) (conns : list calyx_connection) : option caly
   | cons (calyx_Conn lhs rhs) rest => if String.eqb lhs port then Some rhs else find_conn port rest
   end.
 
+Fixpoint find_mem_write (conns : list calyx_connection) : option (string * calyx_rhs * calyx_rhs) :=
+  match conns with
+  | nil => None
+  | cons (calyx_Conn port _rhs) rest =>
+      match strip_suffix ".write_en" port with
+      | Some base =>
+          match find_conn (String.append base ".addr0") conns, find_conn (String.append base ".write_data") conns with
+          | Some raddr, Some rdata => Some (base, raddr, rdata)
+          | _, _ => find_mem_write rest
+          end
+      | None => find_mem_write rest
+      end
+  end.
+
 (* Find a std_mult_pipe @go group: a `.left` connection whose base also has a
    `.right` connection in the same group, returning (base, left_rhs, right_rhs). *)
 Fixpoint find_pipe_in (conns : list calyx_connection) : option (string * calyx_rhs * calyx_rhs) :=
@@ -517,6 +623,213 @@ with exec_control (fuel : nat) (width : nat) (regs : string -> nat) (pipe_regs :
       end
   end.
 
+Fixpoint eval_rhs_mem (fuel : nat) (width : nat) (regs : string -> nat) (mems : string -> nat -> nat) (pipe_regs : string -> nat) (cells : list calyx_cell) (wires : list calyx_connection) (rhs : calyx_rhs) : nat :=
+  match fuel with
+  | 0 => 0
+  | S f =>
+      match rhs with
+      | calyx_Const _ v => v
+      | calyx_Sig s => eval_port_mem f width regs mems pipe_regs cells wires s
+      end
+  end
+
+with eval_port_mem (fuel : nat) (width : nat) (regs : string -> nat) (mems : string -> nat -> nat) (pipe_regs : string -> nat) (cells : list calyx_cell) (wires : list calyx_connection) (port : string) : nat :=
+  match fuel with
+  | 0 => 0
+  | S f =>
+      if is_input_port port then regs port else
+      let base := match strip_suffix ".read_data" port with
+                  | Some b => b
+                  | None => strip_out port
+                  end in
+      match cell_prim base cells with
+      | Some prim =>
+          if String.eqb prim "std_reg" then regs base
+          else if String.eqb prim "std_mult_pipe" then pipe_regs (String.append base "._internal_2")
+          else if String.eqb prim "std_mem_d1" then
+            match wire_lookup (String.append base ".addr0") wires with
+            | Some raddr => mems base (eval_rhs_mem f width regs mems pipe_regs cells wires raddr)
+            | None => mems base 0
+            end
+          else if String.eqb prim "std_cat" then
+            Nat.modulo (Nat.shiftl (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                                   (cat_sz2 (cell_widths base cells))
+                        + eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+                       (Nat.pow 2 width)
+          else if String.eqb prim "std_slice" then
+            match wire_lookup (String.append base ".in") wires with
+            | Some r => Nat.modulo (eval_rhs_mem f width regs mems pipe_regs cells wires r) (Nat.pow 2 (slice_ow (cell_widths base cells)))
+            | None => 0
+            end
+          else if String.eqb prim "std_pad" then
+            match wire_lookup (String.append base ".in") wires with
+            | Some r => eval_rhs_mem f width regs mems pipe_regs cells wires r
+            | None => 0
+            end
+          else if String.eqb prim "std_signext" then
+            match wire_lookup (String.append base ".in") wires with
+            | Some r => signext_value (sext_iw (cell_widths base cells)) width (eval_rhs_mem f width regs mems pipe_regs cells wires r)
+            | None => 0
+            end
+          else if String.eqb prim "std_add" then
+            Nat.modulo (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left")
+                        + eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+                       (Nat.pow 2 width)
+          else if String.eqb prim "std_sub" then
+            Nat.modulo (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left")
+                        + Nat.pow 2 width
+                        - eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+                       (Nat.pow 2 width)
+          else if String.eqb prim "std_and" then
+            Nat.land (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                     (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+          else if String.eqb prim "std_or" then
+            Nat.lor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                    (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+          else if String.eqb prim "std_xor" then
+            Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                     (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+          else if String.eqb prim "std_eq" then
+            if Nat.eqb (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                       (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+            then 1 else 0
+          else if String.eqb prim "std_lsh" then
+            Nat.modulo (Nat.shiftl (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                                   (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right")))
+                       (Nat.pow 2 width)
+          else if String.eqb prim "std_rsh" then
+            Nat.shiftr (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                       (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+          else if String.eqb prim "std_lt" then
+            if Nat.ltb (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                       (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+            then 1 else 0
+          else if String.eqb prim "std_le" then
+            if Nat.leb (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                       (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+            then 1 else 0
+          else if String.eqb prim "std_gt" then
+            if Nat.ltb (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+                       (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+            then 1 else 0
+          else if String.eqb prim "std_ge" then
+            if Nat.leb (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+                       (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+            then 1 else 0
+          else if String.eqb prim "std_neq" then
+            if Nat.eqb (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                       (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+            then 0 else 1
+          else if String.eqb prim "std_slt" then
+            if Nat.ltb (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left")) (Nat.pow 2 (width - 1)))
+                       (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right")) (Nat.pow 2 (width - 1)))
+            then 1 else 0
+          else if String.eqb prim "std_sle" then
+            if Nat.leb (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left")) (Nat.pow 2 (width - 1)))
+                       (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right")) (Nat.pow 2 (width - 1)))
+            then 1 else 0
+          else if String.eqb prim "std_sgt" then
+            if Nat.ltb (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right")) (Nat.pow 2 (width - 1)))
+                       (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left")) (Nat.pow 2 (width - 1)))
+            then 1 else 0
+          else if String.eqb prim "std_sge" then
+            if Nat.leb (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right")) (Nat.pow 2 (width - 1)))
+                       (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left")) (Nat.pow 2 (width - 1)))
+            then 1 else 0
+          else if String.eqb prim "std_srsh" then
+            asr_value width
+              (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+              (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+          else if String.eqb prim "std_not" then
+            match wire_lookup (String.append base ".in") wires with
+            | Some r => (Nat.pow 2 width - 1) - eval_rhs_mem f width regs mems pipe_regs cells wires r
+            | None => (Nat.pow 2 width - 1)
+            end
+          else if String.eqb prim "std_wire" then
+            match wire_lookup (String.append base ".in") wires with
+            | Some r => eval_rhs_mem f width regs mems pipe_regs cells wires r
+            | None => 0
+            end
+          else 0
+      | None =>
+          match wire_lookup port wires with
+          | Some r => eval_rhs_mem f width regs mems pipe_regs cells wires r
+          | None =>
+              match wire_lookup (String.append base ".in") wires with
+              | Some r => eval_rhs_mem f width regs mems pipe_regs cells wires r
+              | None => 0
+              end
+          end
+      end
+  end.
+
+Fixpoint group_r_in_mem (fuel : nat) (width : nat) (regs : string -> nat) (mems : string -> nat -> nat) (pipe_regs : string -> nat) (cells : list calyx_cell) (wires : list calyx_connection)
+    (groups : list calyx_group) (gname : string) : option (string * nat) :=
+  match groups with
+  | nil => None
+  | cons (calyx_Group n conns) rest =>
+      if String.eqb n gname
+      then match find_in conns with
+           | Some (reg, rhs) => Some (reg, eval_rhs_mem fuel width regs mems pipe_regs cells wires rhs)
+           | None => None
+           end
+      else group_r_in_mem fuel width regs mems pipe_regs cells wires rest gname
+  | cons (calyx_CombGroup _ _) rest => group_r_in_mem fuel width regs mems pipe_regs cells wires rest gname
+  end.
+
+(* Find the connections of a named group. *)
+
+Fixpoint exec_steps_mem (fuel : nat) (width : nat) (regs : string -> nat) (mems : string -> nat -> nat) (pipe_regs : string -> nat) (cells : list calyx_cell) (wires : list calyx_connection)
+    (groups : list calyx_group) (steps : list calyx_control) : (string -> nat) * (string -> nat) * (string -> nat -> nat) :=
+  match fuel with
+  | 0 => (regs, pipe_regs, mems)
+  | S f =>
+      match steps with
+      | nil => (regs, pipe_regs, mems)
+      | cons s rest =>
+          let '(r, p, m) := exec_control_mem f width regs mems pipe_regs cells wires groups s in
+          exec_steps_mem f width r m p cells wires groups rest
+      end
+  end
+
+with exec_control_mem (fuel : nat) (width : nat) (regs : string -> nat) (mems : string -> nat -> nat) (pipe_regs : string -> nat) (cells : list calyx_cell) (wires : list calyx_connection)
+    (groups : list calyx_group) (c : calyx_control) : (string -> nat) * (string -> nat) * (string -> nat -> nat) :=
+  match fuel with
+  | 0 => (regs, pipe_regs, mems)
+  | S f =>
+      match c with
+      | calyx_Seq steps => exec_steps_mem f width regs mems pipe_regs cells wires groups steps
+      | calyx_Enable g =>
+          match group_r_in_mem f width regs mems pipe_regs cells wires groups g with
+          | Some (reg, v) => (reg_update regs reg v, pipe_regs, mems)
+          | None =>
+              match find_group g groups with
+              | Some conns =>
+                  match find_mem_write conns with
+                  | Some (mem, raddr, rdata) =>
+                      let addr := eval_rhs_mem f width regs mems pipe_regs cells wires raddr in
+                      let data := eval_rhs_mem f width regs mems pipe_regs cells wires rdata in
+                      (regs, pipe_regs, mem_update mems mem addr data)
+                  | None =>
+                      match find_pipe_in conns with
+                      | Some (base, lrhs, rrhs) =>
+                          let lv := eval_rhs_mem f width regs mems pipe_regs cells wires lrhs in
+                          let rv := eval_rhs_mem f width regs mems pipe_regs cells wires rrhs in
+                          (regs, pipe_shift base (Nat.modulo (lv * rv) (Nat.pow 2 width)) pipe_regs, mems)
+                      | None => (regs, pipe_regs, mems)
+                      end
+                  end
+              | None => (regs, pipe_regs, mems)
+              end
+          end
+      | calyx_If cond tb fb =>
+          if Nat.eqb (eval_rhs_mem f width regs mems pipe_regs cells wires cond) 0
+          then exec_control_mem f width regs mems pipe_regs cells wires groups fb
+          else exec_control_mem f width regs mems pipe_regs cells wires groups tb
+      end
+  end.
+
+
 Definition calyx_next_from (width : nat) (comp : calyx_component) (regs : string -> nat) : string -> nat :=
   match comp with
   | calyx_Component name inputs cells wires groups control _init =>
@@ -532,6 +845,22 @@ Fixpoint calyx_run_from (width : nat) (comp : calyx_component) (regs : string ->
   | 0 => regs
   | S n' => calyx_next_from width comp (calyx_run_from width comp regs n')
   end.
+
+(* Memory-aware Calyx semantics (used by the memory designs). *)
+Definition calyx_next_from_mem (width : nat) (comp : calyx_component) (regs : string -> nat) (mems : string -> nat -> nat)
+  : (string -> nat) * (string -> nat -> nat) :=
+  match comp with
+  | calyx_Component name inputs cells wires groups control _init =>
+      let '(r, _, m) := exec_control_mem fuel width regs mems (fun _ => 0) cells wires groups control in (r, m)
+  end.
+
+Fixpoint calyx_run_from_mem (width : nat) (comp : calyx_component) (regs : string -> nat) (mems : string -> nat -> nat) (n : nat)
+  : (string -> nat) * (string -> nat -> nat) :=
+  match n with
+  | 0 => (regs, mems)
+  | S n' => let '(r, m) := calyx_run_from_mem width comp regs mems n' in calyx_next_from_mem width comp r m
+  end.
+
 
 Definition calyx_run (width : nat) (comp : calyx_component) (n : nat) : string -> nat :=
   calyx_run_from width comp (fun _ => 0) n.

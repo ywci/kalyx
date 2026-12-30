@@ -12,6 +12,7 @@
   KalyxSemantics
   GeneralProof
   KalyxSemanticCorrectness
+  KalyxSemanticCorrectnessMem
   DesignCorrectness
   Consistency
   Registry

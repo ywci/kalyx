@@ -11,6 +11,7 @@ Inductive k_expr :=
 | KPad (sz : nat) (e : k_expr) : k_expr
 | KSext (sz : nat) (e : k_expr) : k_expr
 | KUnop (op : string) (e : k_expr) : k_expr
+| KMemRead (mem : string) (addr : k_expr) : k_expr
 | KUnsupportedE (what : string) : k_expr.
 
 (* Recursive struct/array value: a scalar leaf, or a list of fields/elements.
@@ -27,5 +28,6 @@ Inductive k_action :=
 | KAssign (lhs : string) (e : k_expr) : k_action
 | KSeq (a1 a2 : k_action) : k_action
 | KIf (cond : k_expr) (tb fb : k_action) : k_action
+| KMemWrite (mem : string) (addr data : k_expr) : k_action
 | KSkip : k_action
 | KUnsupported (what : string) : k_action.

@@ -718,6 +718,7 @@ Fixpoint expr_dot_free (e : k_expr) : bool :=
   | KPad _ e => expr_dot_free e
   | KSext _ e => expr_dot_free e
   | KUnop _ e => expr_dot_free e
+  | KMemRead _ addr => expr_dot_free addr
   | KUnsupportedE what => dot_free what
   end.
 
@@ -749,7 +750,7 @@ Lemma expr_cells_dot_free : forall width n e,
   cells_dot_free (lower_cells_at width n e) = true.
 Proof.
   intros w nn e0. revert nn. revert w.
-  induction e0 as [v0 | v | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; intros w nn Hh; simpl in *.
+  induction e0 as [v0 | v | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros w nn Hh; simpl in *.
   - reflexivity.
   - rewrite andb_true_r. exact Hh.
   - reflexivity.
@@ -790,6 +791,8 @@ Proof.
     specialize (IHe w (S nn) Hh). unfold lower_cells_at in IHe. rewrite Ee in IHe. cbn [snd] in IHe.
     rewrite IHe.
     unfold cells_dot_free. simpl. rewrite dot_free_nat_suffix. simpl. reflexivity.
+  - (* KMemRead *)
+    simpl. unfold cells_dot_free. simpl. reflexivity.
   - simpl in Hh. unfold cells_dot_free. simpl. rewrite andb_true_r. exact Hh.
 Qed.
 
@@ -833,7 +836,7 @@ Lemma lower_conns_wire_fresh : forall v width n e,
 Proof.
   intros v w nn e0 Hnf Hcat.
   revert w nn.
-  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; intros w nn; simpl in *.
+  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros w nn; simpl in *.
   - reflexivity.
   - reflexivity.
   - reflexivity.
@@ -895,6 +898,7 @@ Proof.
     rewrite (String_eqb_neq (("inv" ++ nat_suffix nn) ++ ".in") (v ++ ".in"))
       by (intro H; apply (Hnf nn); apply append_inj_l in H; symmetry in H; exact H).
     reflexivity.
+  - reflexivity.
   - reflexivity.
 Qed.
 
@@ -959,7 +963,7 @@ Fixpoint expr_names (e : k_expr) : list string :=
 
 Lemma expr_inputs_in_expr_names : forall e v, In v (expr_inputs e) -> In v (expr_names e).
 Proof.
-  induction e as [v0 | v | r | i | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; intros x Hx; simpl in *.
+  induction e as [v0 | v | r | i | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros x Hx; simpl in *.
   - destruct Hx.
   - destruct Hx.
   - destruct Hx.
@@ -969,6 +973,7 @@ Proof.
   - exact (IHe x Hx).
   - exact (IHe x Hx).
   - exact (IHe x Hx).
+  - destruct Hx.
   - destruct Hx.
 Qed.
 
@@ -1005,6 +1010,7 @@ Fixpoint action_names (a : k_action) : list string :=
   | KAssign lhs e => cons lhs (expr_names e)
   | KSeq a1 a2 => List.app (action_names a1) (action_names a2)
   | KIf c tb fb => List.app (expr_names c) (List.app (action_names tb) (action_names fb))
+  | KMemWrite _ _ _ => nil
   | KSkip => nil
   | KUnsupported _ => nil
   end.
@@ -1030,6 +1036,7 @@ Fixpoint read_names (a : k_action) : list string :=
   | KAssign _ e => expr_names e
   | KSeq a1 a2 => List.app (read_names a1) (read_names a2)
   | KIf c tb fb => List.app (expr_names c) (List.app (read_names tb) (read_names fb))
+  | KMemWrite _ _ _ => nil
   | KSkip => nil
   | KUnsupported _ => nil
   end.
@@ -1054,18 +1061,19 @@ Qed.
 
 Lemma read_names_in_action_names : forall a v, In v (read_names a) -> In v (action_names a).
 Proof.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros v H; cbn [read_names action_names] in *.
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros v H; cbn [read_names action_names] in *.
   - exact H.
   - right. exact H.
   - apply in_app_iff in H. destruct H as [H | H]; [apply in_app_iff; left; apply (IHa1 v H) | apply in_app_iff; right; apply (IHa2 v H)].
   - apply in_app_iff in H. destruct H as [H | H]; [apply in_app_iff; left; exact H | apply in_app_iff in H; destruct H as [H | H]; [apply in_app_iff; right; apply in_app_iff; left; apply (IHtb v H) | apply in_app_iff; right; apply in_app_iff; right; apply (IHfb v H)]].
   - contradiction.
   - contradiction.
+  - contradiction.
 Qed.
 
 Lemma expr_vars_in_expr_names : forall e v, In v (expr_vars e) -> In v (expr_names e).
 Proof.
-  induction e as [c | v0 | r | r | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; simpl; intros v H.
+  induction e as [c | v0 | r | r | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; simpl; intros v H.
   - contradiction.
   - exact H.
   - contradiction.
@@ -1075,12 +1083,13 @@ Proof.
   - apply (IHe v H).
   - apply (IHe v H).
   - apply (IHe v H).
+  - contradiction.
   - contradiction.
 Qed.
 
 Lemma expr_regs_in_expr_names : forall e v, In v (expr_regs e) -> In v (expr_names e).
 Proof.
-  induction e as [c | v0 | r | r | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; simpl; intros v H.
+  induction e as [c | v0 | r | r | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; simpl; intros v H.
   - contradiction.
   - contradiction.
   - exact H.
@@ -1090,6 +1099,7 @@ Proof.
   - apply (IHe v H).
   - apply (IHe v H).
   - apply (IHe v H).
+  - contradiction.
   - contradiction.
 Qed.
 
@@ -1102,6 +1112,7 @@ Fixpoint action_vars (a : k_action) : list string :=
   | KAssign lhs e => cons lhs (expr_vars e)
   | KSeq a1 a2 => List.app (action_vars a1) (action_vars a2)
   | KIf c tb fb => List.app (expr_vars c) (List.app (action_vars tb) (action_vars fb))
+  | KMemWrite _ _ _ => nil
   | KSkip => nil
   | KUnsupported _ => nil
   end.
@@ -1113,6 +1124,7 @@ Fixpoint action_regs (a : k_action) : list string :=
   | KAssign _ e => expr_regs e
   | KSeq a1 a2 => List.app (action_regs a1) (action_regs a2)
   | KIf c tb fb => List.app (expr_regs c) (List.app (action_regs tb) (action_regs fb))
+  | KMemWrite _ _ _ => nil
   | KSkip => nil
   | KUnsupported _ => nil
   end.
@@ -1141,33 +1153,36 @@ Proof. intros c tb fb v H. cbn [action_regs]. apply in_app_iff. right. apply in_
 
 Lemma action_vars_in_action_names : forall a v, In v (action_vars a) -> In v (action_names a).
 Proof.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros v H; cbn [action_vars action_names] in *.
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros v H; cbn [action_vars action_names] in *.
   - apply (expr_vars_in_expr_names e v H).
   - destruct H as [H | H]; [left; exact H | right; apply (expr_vars_in_expr_names e v H)].
   - apply in_app_iff in H. destruct H as [H | H]; [apply in_app_iff; left; apply (IHa1 v H) | apply in_app_iff; right; apply (IHa2 v H)].
   - apply in_app_iff in H. destruct H as [H | H]; [apply in_app_iff; left; apply (expr_vars_in_expr_names c v H) | apply in_app_iff; right; apply in_app_iff in H; destruct H as [H | H]; [apply in_app_iff; left; apply (IHtb v H) | apply in_app_iff; right; apply (IHfb v H)]].
   - contradiction.
   - contradiction.
+  - contradiction.
 Qed.
 
 Lemma action_regs_in_action_names : forall a v, In v (action_regs a) -> In v (action_names a).
 Proof.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros v H; cbn [action_regs action_names] in *.
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros v H; cbn [action_regs action_names] in *.
   - apply (expr_regs_in_expr_names e v H).
   - right. apply (expr_regs_in_expr_names e v H).
   - apply in_app_iff in H. destruct H as [H | H]; [apply in_app_iff; left; apply (IHa1 v H) | apply in_app_iff; right; apply (IHa2 v H)].
   - apply in_app_iff in H. destruct H as [H | H]; [apply in_app_iff; left; apply (expr_regs_in_expr_names c v H) | apply in_app_iff; right; apply in_app_iff in H; destruct H as [H | H]; [apply in_app_iff; left; apply (IHtb v H) | apply in_app_iff; right; apply (IHfb v H)]].
   - contradiction.
   - contradiction.
+  - contradiction.
 Qed.
 
 Lemma action_regs_in_read_names : forall a v, In v (action_regs a) -> In v (read_names a).
 Proof.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros v H; cbn [action_regs read_names] in *.
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros v H; cbn [action_regs read_names] in *.
   - apply (expr_regs_in_expr_names e v H).
   - apply (expr_regs_in_expr_names e v H).
   - apply in_app_iff in H. destruct H as [H | H]; [apply in_app_iff; left; apply (IHa1 v H) | apply in_app_iff; right; apply (IHa2 v H)].
   - apply in_app_iff in H. destruct H as [H | H]; [apply in_app_iff; left; apply (expr_regs_in_expr_names c v H) | apply in_app_iff; right; apply in_app_iff in H; destruct H as [H | H]; [apply in_app_iff; left; apply (IHtb v H) | apply in_app_iff; right; apply (IHfb v H)]].
+  - contradiction.
   - contradiction.
   - contradiction.
 Qed.
@@ -1225,7 +1240,7 @@ Qed.
 Lemma lower_expr_counter_ge : forall width n e, n <= fst (lower_expr width n e).
 Proof.
   intros w nn e0. revert nn. revert w.
-  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; intros w nn; simpl.
+  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros w nn; simpl.
   - lia.
   - lia.
   - lia.
@@ -1246,6 +1261,7 @@ Proof.
     specialize (IHe w (S nn)). rewrite Ee in IHe. simpl in IHe. cbn [fst snd]. lia.
   - destruct (lower_expr w (S nn) e) as [n1 [[cs rhs] ccs]] eqn:Ee.
     specialize (IHe w (S nn)). rewrite Ee in IHe. simpl in IHe. cbn [fst snd]. lia.
+  - lia.
   - lia.
 Qed.
 
@@ -1513,7 +1529,7 @@ Lemma lower_cells_name_neq : forall (name : string) (width base : nat) (e : k_ex
 Proof.
   intros name w base e0 Hbinop Hinv Hunsup Hv0.
   revert Hv0 base w Hbinop.
-  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what].
+  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what].
   - intros Hvar base w Hbinop. simpl in *. intros n' p ww Hin. inversion Hin.
   - intros Hvar base w Hbinop. simpl in *. intros n' p ww Hin. simpl in Hin. destruct Hin as [H | []].
     inversion H. subst n'. apply (Hvar vv). left. reflexivity.
@@ -1590,6 +1606,8 @@ Proof.
       unfold lower_cells_at in IHe. rewrite Ee in IHe. cbn [fst snd] in IHe.
       exact (IHe n' p ww Hin).
     + simpl in Hin. destruct Hin as [H | []]. inversion H. subst n'. apply (Hinv base).
+  - intros Hvar base w Hbinop. simpl in *. intros n' p ww Hin. simpl in Hin. destruct Hin as [H | []].
+    inversion H. subst n'. apply (Hunsup "mem_read").
   - intros Hvar base w Hbinop. simpl in *. intros n' p ww Hin. simpl in Hin. destruct Hin as [H | []].
     inversion H. subst n'. apply (Hunsup what).
 Qed.
@@ -1741,7 +1759,7 @@ Lemma lower_conns_dot_left_fresh : forall name width base e,
   wire_lookup (name ++ ".left") (lower_conns_at width base e) = None.
 Proof.
   intros name w base e0 Hname Hcat. generalize dependent base. generalize dependent w.
-  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; intros w base Hname Hcat; simpl in *.
+  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros w base Hname Hcat; simpl in *.
   - reflexivity.
   - reflexivity.
   - reflexivity.
@@ -1815,6 +1833,7 @@ Proof.
       by (intro H; apply (dot_left_neq_dot_in name ("inv" ++ nat_suffix base)); symmetry; exact H).
     reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 Lemma lower_conns_dot_right_fresh : forall name width base e,
@@ -1823,7 +1842,7 @@ Lemma lower_conns_dot_right_fresh : forall name width base e,
   wire_lookup (name ++ ".right") (lower_conns_at width base e) = None.
 Proof.
   intros name w base e0 Hname Hcat. generalize dependent base. generalize dependent w.
-  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; intros w base Hname Hcat; simpl in *.
+  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros w base Hname Hcat; simpl in *.
   - reflexivity.
   - reflexivity.
   - reflexivity.
@@ -1896,6 +1915,7 @@ Proof.
     rewrite (String_eqb_neq (("inv" ++ nat_suffix base) ++ ".in") (name ++ ".right"))
       by (intro H; apply (dot_right_neq_dot_in name ("inv" ++ nat_suffix base)); symmetry; exact H).
     reflexivity.
+  - reflexivity.
   - reflexivity.
 Qed.
 
@@ -2248,7 +2268,7 @@ Lemma lower_cells_binop_lt : forall width base e,
   m < fst (lower_expr width base e).
 Proof.
   intros width base e. revert base.
-  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | what]; intros base Hgn op m p w Hin; simpl in *.
+  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | mem addr IHaddr | what]; intros base Hgn op m p w Hin; simpl in *.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. contradiction.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
     destruct Hin as [Hin | []]. 
@@ -2324,6 +2344,10 @@ Proof.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
     destruct Hin as [Hin | []]. 
     injection Hin as Heq _ _.
+    exfalso. apply (binop_unsup_neq op m "mem_read"). symmetry. exact Heq.
+  - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
+    destruct Hin as [Hin | []]. 
+    injection Hin as Heq _ _.
     exfalso. apply (binop_unsup_neq op m what). symmetry. exact Heq.
 Qed.
 
@@ -2338,7 +2362,7 @@ Lemma cell_prim_not_in_lt : forall width base e a,
   cell_prim a (lower_cells_at width base e) = None.
 Proof.
   intros width base e. revert base.
-  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | what]; intros base a Hgn Hb Hi Hu Hcat Hvar.
+  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | mem addr IHaddr | what]; intros base a Hgn Hb Hi Hu Hcat Hvar.
   - unfold lower_cells_at. cbn [lower_expr]. reflexivity.
   - unfold lower_cells_at. cbn [lower_expr]. simpl.
     change ((if String.eqb a vv then Some "std_wire" else None) = None).
@@ -2426,6 +2450,9 @@ Proof.
     change ((if String.eqb a ("inv" ++ nat_suffix base) then Some "std_not" else None) = None).
     rewrite (String_eqb_neq a ("inv" ++ nat_suffix base)) by (apply (Hi base)). simpl. reflexivity.
   - unfold lower_cells_at. cbn [lower_expr]. simpl.
+    change ((if String.eqb a ("__UNSUPPORTED__" ++ "mem_read") then Some "std_wire" else None) = None).
+    rewrite (String_eqb_neq a ("__UNSUPPORTED__" ++ "mem_read")) by (apply (Hu "mem_read")). simpl. reflexivity.
+  - unfold lower_cells_at. cbn [lower_expr]. simpl.
     change ((if String.eqb a ("__UNSUPPORTED__" ++ what) then Some "std_wire" else None) = None).
     rewrite (String_eqb_neq a ("__UNSUPPORTED__" ++ what)) by (apply (Hu what)). simpl. reflexivity.
 Qed.
@@ -2437,7 +2464,7 @@ Lemma lower_cells_binop_ge : forall width base e,
   base <= m.
 Proof.
   intros width base e. revert base.
-  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | what]; intros base Hgn op m p w Hin; simpl in *.
+  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | mem addr IHaddr | what]; intros base Hgn op m p w Hin; simpl in *.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. contradiction.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
     destruct Hin as [Hin | []]. 
@@ -2502,6 +2529,9 @@ Proof.
       injection Hin as Heq _ _. exfalso. apply (binop_unop_neq op m base). symmetry. exact Heq.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
     destruct Hin as [Hin | []]. 
+    injection Hin as Heq _ _. exfalso. apply (binop_unsup_neq op m "mem_read"). symmetry. exact Heq.
+  - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
+    destruct Hin as [Hin | []]. 
     injection Hin as Heq _ _. exfalso. apply (binop_unsup_neq op m what). symmetry. exact Heq.
 Qed.
 
@@ -2515,7 +2545,7 @@ Lemma lower_cells_char : forall width base e,
   (exists v, a = v /\ In v (expr_vars e)).
 Proof.
   intros width base e. revert base.
-  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | what]; intros base Hgn a p w Hin; simpl in *.
+  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | mem addr IHaddr | what]; intros base Hgn a p w Hin; simpl in *.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. contradiction.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
     destruct Hin as [Hin | []].
@@ -2595,6 +2625,9 @@ Proof.
       -- right; right; right. exists v. split; [exact H1 | exact H2].
     + simpl in Hin. destruct Hin as [Hin | []].
       injection Hin as Ha _ _. subst a. right; left. exists base. reflexivity.
+  - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
+    destruct Hin as [Hin | []].
+    injection Hin as Ha _ _. subst a. right; right; left. exists "mem_read". reflexivity.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
     destruct Hin as [Hin | []].
     injection Hin as Ha _ _. subst a. right; right; left. exists what. reflexivity.
@@ -2735,7 +2768,7 @@ Lemma lower_cells_prim_char : forall width base e,
   (exists v, a = v /\ In v (expr_vars e) /\ p = "std_wire").
 Proof.
   intros width base e. revert base.
-  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | what]; intros base Hgn a p w Hin; simpl in *.
+  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | mem addr IHaddr | what]; intros base Hgn a p w Hin; simpl in *.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. contradiction.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
     destruct Hin as [Hin | []]. injection Hin as Ha Hp _. subst a. subst p.
@@ -2817,6 +2850,9 @@ Proof.
       injection Hin as Ha Hp _. subst a. subst p. right; left. exists base. split; [reflexivity | reflexivity].
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
     destruct Hin as [Hin | []].
+    injection Hin as Ha Hp _. subst a. subst p. right; right; left. exists "mem_read". split; [reflexivity | reflexivity].
+  - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
+    destruct Hin as [Hin | []].
     injection Hin as Ha Hp _. subst a. subst p. right; right; left. exists what. split; [reflexivity | reflexivity].
 Qed.
 
@@ -2831,7 +2867,7 @@ Lemma cell_prim_unop_not_in_lt : forall width base e a,
   cell_prim a (lower_cells_at width base e) = None.
 Proof.
   intros width base e. revert base.
-  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | what]; intros base a Hgn Hu Hb Hsu Hcat Hvar.
+  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | mem addr IHaddr | what]; intros base a Hgn Hu Hb Hsu Hcat Hvar.
   - unfold lower_cells_at. cbn [lower_expr]. reflexivity.
   - unfold lower_cells_at. cbn [lower_expr]. simpl.
     change ((if String.eqb a vv then Some "std_wire" else None) = None).
@@ -2918,6 +2954,9 @@ Proof.
     rewrite (String_eqb_neq a ("inv" ++ nat_suffix base)) by (intro Heq; pose proof (Hu base Heq) as Hbad; pose proof (lower_expr_counter_ge width (S base) e) as Hcg; rewrite Ee in Hcg; cbn [fst] in Hcg; lia).
     simpl. reflexivity.
   - unfold lower_cells_at. cbn [lower_expr]. simpl.
+    change ((if String.eqb a ("__UNSUPPORTED__" ++ "mem_read") then Some "std_wire" else None) = None).
+    rewrite (String_eqb_neq a ("__UNSUPPORTED__" ++ "mem_read")) by (apply (Hsu "mem_read")). simpl. reflexivity.
+  - unfold lower_cells_at. cbn [lower_expr]. simpl.
     change ((if String.eqb a ("__UNSUPPORTED__" ++ what) then Some "std_wire" else None) = None).
     rewrite (String_eqb_neq a ("__UNSUPPORTED__" ++ what)) by (apply (Hsu what)). simpl. reflexivity.
 Qed.
@@ -2939,7 +2978,7 @@ Lemma lower_cells_unop_ge : forall width base e,
   base <= m.
 Proof.
   intros width base e. revert base.
-  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | what]; intros base Hgn m p w Hin; simpl in *.
+  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | mem addr IHaddr | what]; intros base Hgn m p w Hin; simpl in *.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. contradiction.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
     destruct Hin as [Hin | []]. injection Hin as Heq _ _.
@@ -3001,6 +3040,8 @@ Proof.
       apply (nat_suffix_inj base m) in Heq. subst m. lia.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin.
     destruct Hin as [Hin | []]. congruence.
+  - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin.
+    destruct Hin as [Hin | []]. congruence.
 Qed.
 
 
@@ -3011,7 +3052,7 @@ Lemma lower_cells_cat_char : forall width base e,
   (exists m, a = cat_name m /\ p = "std_signext").
 Proof.
   intros width base e. revert base.
-  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | what]; intros base a p ws Hin; simpl in *.
+  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | mem addr IHaddr | what]; intros base a p ws Hin; simpl in *.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. inversion Hin.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
     destruct Hin as [Hin | []]. discriminate.
@@ -3056,6 +3097,8 @@ Proof.
     apply in_app_iff in Hin. destruct Hin as [Hin | Hin].
     + apply (IHe (S base) a p ws). unfold lower_cells_at. rewrite Ee. cbn [snd]. exact Hin.
     + simpl in Hin. destruct Hin as [Hin | []]. discriminate.
+  - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
+    destruct Hin as [Hin | []]. discriminate.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
     destruct Hin as [Hin | []]. discriminate.
 Qed.
@@ -3106,7 +3149,7 @@ Lemma lower_cells_cat_ge : forall width base e,
   base <= m.
 Proof.
   intros width base e. revert base.
-  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | what]; intros base Hgn m p ws Hin; simpl in *.
+  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | mem addr IHaddr | what]; intros base Hgn m p ws Hin; simpl in *.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. contradiction.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
     destruct Hin as [Hin | []]. discriminate.
@@ -3169,6 +3212,8 @@ Proof.
     + simpl in Hin. destruct Hin as [Hin | []]. discriminate.
   - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
     destruct Hin as [Hin | []]. discriminate.
+  - unfold lower_cells_at in Hin. cbn [lower_expr] in Hin. simpl in Hin.
+    destruct Hin as [Hin | []]. discriminate.
 Qed.
 
 
@@ -3182,7 +3227,7 @@ Lemma cell_prim_cat_not_in : forall width base e a,
   cell_prim a (lower_cells_at width base e) = None.
 Proof.
   intros width base e. revert base.
-  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | what]; intros base a Hgn Hc Hb Hi Hu Hvar.
+  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | mem addr IHaddr | what]; intros base a Hgn Hc Hb Hi Hu Hvar.
   - unfold lower_cells_at. cbn [lower_expr]. reflexivity.
   - unfold lower_cells_at. cbn [lower_expr]. simpl.
     change ((if String.eqb a vv then Some "std_wire" else None) = None).
@@ -3267,6 +3312,9 @@ Proof.
     rewrite Hcs. simpl.
     change ((if String.eqb a ("inv" ++ nat_suffix base) then Some "std_not" else None) = None).
     rewrite (String_eqb_neq a ("inv" ++ nat_suffix base)) by (apply (Hi base)). simpl. reflexivity.
+  - unfold lower_cells_at. cbn [lower_expr]. simpl.
+    change ((if String.eqb a ("__UNSUPPORTED__" ++ "mem_read") then Some "std_wire" else None) = None).
+    rewrite (String_eqb_neq a ("__UNSUPPORTED__" ++ "mem_read")) by (apply (Hu "mem_read")). simpl. reflexivity.
   - unfold lower_cells_at. cbn [lower_expr]. simpl.
     change ((if String.eqb a ("__UNSUPPORTED__" ++ what) then Some "std_wire" else None) = None).
     rewrite (String_eqb_neq a ("__UNSUPPORTED__" ++ what)) by (apply (Hu what)). simpl. reflexivity.
@@ -3368,7 +3416,7 @@ Lemma lower_conns_port_char : forall width base e,
   (exists m, p = (cat_name m) ++ ".in").
 Proof.
   intros width base e. revert base.
-  induction e as [v | vv | r0 | r0 | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | what]; intros base Hgn p rh Hin; simpl in *.
+  induction e as [v | vv | r0 | r0 | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | mem addr IHaddr | what]; intros base Hgn p rh Hin; simpl in *.
   - unfold lower_conns_at in Hin. cbn [lower_expr] in Hin. contradiction.
   - unfold lower_conns_at in Hin. cbn [lower_expr] in Hin. contradiction.
   - unfold lower_conns_at in Hin. cbn [lower_expr] in Hin. contradiction.
@@ -3454,6 +3502,7 @@ Proof.
     + simpl in Hin. destruct Hin as [Hin | []].
       injection Hin as Hp Hr'. subst p. right; left. exists base. reflexivity.
   - unfold lower_conns_at in Hin. cbn [lower_expr] in Hin. contradiction.
+  - unfold lower_conns_at in Hin. cbn [lower_expr] in Hin. contradiction.
 Qed.
 
 
@@ -3463,7 +3512,7 @@ Lemma lower_conns_dot_left_fresh_lt : forall name width base e,
   wire_lookup (name ++ ".left") (lower_conns_at width base e) = None.
 Proof.
   intros name w base e0 Hname Hcat. generalize dependent base. generalize dependent w.
-  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; intros w base Hname; simpl in *.
+  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros w base Hname; simpl in *.
   - reflexivity.
   - reflexivity.
   - reflexivity.
@@ -3551,6 +3600,7 @@ Proof.
       by (intro H; apply (dot_left_neq_dot_in name ("inv" ++ nat_suffix base)); symmetry; exact H).
     reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 
@@ -3560,7 +3610,7 @@ Lemma lower_conns_dot_right_fresh_lt : forall name width base e,
   wire_lookup (name ++ ".right") (lower_conns_at width base e) = None.
 Proof.
   intros name w base e0 Hname Hcat. generalize dependent base. generalize dependent w.
-  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; intros w base Hname; simpl in *.
+  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros w base Hname; simpl in *.
   - reflexivity.
   - reflexivity.
   - reflexivity.
@@ -3648,6 +3698,7 @@ Proof.
       by (intro H; apply (dot_right_neq_dot_in name ("inv" ++ nat_suffix base)); symmetry; exact H).
     reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 
@@ -3662,7 +3713,7 @@ Lemma lower_conns_wire_fresh_lt : forall name width base e,
   wire_lookup (name ++ ".in") (lower_conns_at width base e) = None.
 Proof.
   intros name w base e0 Hname Hcat. generalize dependent base. generalize dependent w.
-  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; intros w base Hname; simpl in *.
+  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros w base Hname; simpl in *.
   - reflexivity.
   - reflexivity.
   - reflexivity.
@@ -3750,6 +3801,7 @@ Proof.
       by (intro H; apply (append_in_neq name ("inv" ++ nat_suffix base)); [intro Hn; exfalso; pose proof (Hname base Hn) as Hbad; assert (S base <= n1) by (pose proof (lower_expr_counter_ge w (S base) e) as Hcg; rewrite Ee in Hcg; cbn [fst] in Hcg; lia); lia | symmetry; exact H]).
     reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 
@@ -3759,7 +3811,7 @@ Lemma lower_conns_dot_left_fresh_cat : forall name width base e,
   wire_lookup (name ++ ".left") (lower_conns_at width base e) = None.
 Proof.
   intros name w base e0 Hname Hbinop. generalize dependent base. generalize dependent w.
-  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; intros w base Hname; simpl in *.
+  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros w base Hname; simpl in *.
   - reflexivity.
   - reflexivity.
   - reflexivity.
@@ -3847,6 +3899,7 @@ Proof.
       by (intro H; apply (dot_left_neq_dot_in name ("inv" ++ nat_suffix base)); symmetry; exact H).
     reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 
@@ -3856,7 +3909,7 @@ Lemma lower_conns_dot_right_fresh_cat : forall name width base e,
   wire_lookup (name ++ ".right") (lower_conns_at width base e) = None.
 Proof.
   intros name w base e0 Hname Hbinop. generalize dependent base. generalize dependent w.
-  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; intros w base Hname; simpl in *.
+  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros w base Hname; simpl in *.
   - reflexivity.
   - reflexivity.
   - reflexivity.
@@ -3944,6 +3997,7 @@ Proof.
       by (intro H; apply (dot_right_neq_dot_in name ("inv" ++ nat_suffix base)); symmetry; exact H).
     reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 
@@ -3956,7 +4010,7 @@ Lemma lower_conns_counter_ge : forall width base e,
   (exists m, p = (cat_name m) ++ ".in" /\ base <= m).
 Proof.
   intros width base e. revert base.
-  induction e as [v | vv | r0 | r0 | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | what]; intros base Hgn p rh Hin; simpl in *.
+  induction e as [v | vv | r0 | r0 | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | mem addr IHaddr | what]; intros base Hgn p rh Hin; simpl in *.
   - unfold lower_conns_at in Hin. cbn [lower_expr] in Hin. contradiction.
   - unfold lower_conns_at in Hin. cbn [lower_expr] in Hin. contradiction.
   - unfold lower_conns_at in Hin. cbn [lower_expr] in Hin. contradiction.
@@ -4044,6 +4098,7 @@ Proof.
     + simpl in Hin. destruct Hin as [Hin | []].
       injection Hin as Hp Hrh. subst p. right; left. exists base. split; [reflexivity | lia].
   - unfold lower_conns_at in Hin. cbn [lower_expr] in Hin. contradiction.
+  - unfold lower_conns_at in Hin. cbn [lower_expr] in Hin. contradiction.
 Qed.
 
 
@@ -4052,7 +4107,7 @@ Lemma lower_conns_cat_in_fresh_le : forall m width n e,
   wire_lookup ((cat_name m) ++ ".in") (lower_conns_at width n e) = None.
 Proof.
   intros m w n e. revert m w n.
-  induction e as [v | vv | r | r | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; intros m w n Hle; simpl in *.
+  induction e as [v | vv | r | r | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros m w n Hle; simpl in *.
   - reflexivity.
   - reflexivity.
   - reflexivity.
@@ -4123,6 +4178,7 @@ Proof.
       by (intro H; apply append_inj_l in H; symmetry in H; apply (cat_inv_neq m n); exact H).
     reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 Lemma lower_conns_cat_in_fresh_ge : forall m width n e,
@@ -4130,7 +4186,7 @@ Lemma lower_conns_cat_in_fresh_ge : forall m width n e,
   wire_lookup ((cat_name m) ++ ".in") (lower_conns_at width n e) = None.
 Proof.
   intros m w n e. revert m w n.
-  induction e as [v | vv | r | r | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; intros m w n Hge; simpl in *.
+  induction e as [v | vv | r | r | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros m w n Hge; simpl in *.
   - reflexivity.
   - reflexivity.
   - reflexivity.
@@ -4211,6 +4267,7 @@ Proof.
       by (intro H; apply append_inj_l in H; symmetry in H; apply (cat_inv_neq m n); exact H).
     reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 
@@ -4219,7 +4276,7 @@ Lemma lower_conns_cat_in_fresh_lt : forall m width n e,
   wire_lookup ((cat_name m) ++ ".in") (lower_conns_at width n e) = None.
 Proof.
   intros m w n e. revert m w n.
-  induction e as [v | vv | r | r | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; intros m w n Hlt; simpl in *.
+  induction e as [v | vv | r | r | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros m w n Hlt; simpl in *.
   - reflexivity.
   - reflexivity.
   - reflexivity.
@@ -4290,6 +4347,7 @@ Proof.
     rewrite (String_eqb_neq (("inv" ++ nat_suffix n) ++ ".in") ((cat_name m) ++ ".in"))
       by (intro H; apply append_inj_l in H; symmetry in H; apply (cat_inv_neq m n); exact H).
     reflexivity.
+  - reflexivity.
   - reflexivity.
 Qed.
 
@@ -4557,7 +4615,7 @@ Lemma lower_expr_fresh : forall (e : k_expr) (fuel width n : nat) (regs : string
   expr_wf e reg_list wires2 cells2 ->
   fresh_rhs fuel width regs (reg_cells width reg_list ++ lower_cells_at width n e) (lower_conns_at width n e) cells2 wires2 (lower_rhs_at width n e).
 Proof.
-  intros e. induction e as [v0 | vv | r0 | i | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what];
+  intros e. induction e as [v0 | vv | r0 | i | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what];
     intros fuel width n regs reg_list cells2 wires2 Hnr Hgn Hwf.
   - destruct fuel; simpl; exact I.
   - destruct fuel as [|f]; [simpl; exact I |].
@@ -5162,6 +5220,10 @@ Proof.
     destruct f as [|f']; [simpl; exact I |].
     simpl. unfold lower_conns_at, lower_rhs_at, lower_cells_at. cbn [lower_expr]. cbn [fst snd].
     simpl. exact I.
+  - destruct fuel as [|f]; [simpl; exact I |].
+    destruct f as [|f']; [simpl; exact I |].
+    simpl. unfold lower_conns_at, lower_rhs_at, lower_cells_at. cbn [lower_expr]. cbn [fst snd].
+    simpl. exact I.
 Qed.
 
 Transparent cat_name.
@@ -5398,7 +5460,7 @@ Lemma lower_conns_in_fresh_lt : forall n width base e,
   wire_lookup (("inv" ++ nat_suffix n) ++ ".in") (lower_conns_at width base e) = None.
 Proof.
   intros n w base e0 Hle. generalize dependent n. generalize dependent base. generalize dependent w.
-  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; intros w base n Hle.
+  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros w base n Hle.
   - unfold lower_conns_at. cbn [lower_expr]. reflexivity.
   - unfold lower_conns_at. cbn [lower_expr]. reflexivity.
   - unfold lower_conns_at. cbn [lower_expr]. reflexivity.
@@ -5483,6 +5545,7 @@ Proof.
           [ intro Hn; pose proof (nat_suffix_inj base n (append_inj_r "inv" (nat_suffix base) (nat_suffix n) Hn)) as Hbn; lia
           | exact H ]).
     reflexivity.
+  - unfold lower_conns_at. cbn [lower_expr]. reflexivity.
   - unfold lower_conns_at. cbn [lower_expr]. reflexivity.
 Qed.
 
@@ -5958,12 +6021,16 @@ Lemma lower_expr_unsup_const : forall width n what n1 cl ccl w v,
   lower_expr width n (KUnsupportedE what) = (n1, (cl, calyx_Const w v, ccl)) -> v = 0.
 Proof. intros. cbn in H. congruence. Qed.
 
+Lemma lower_expr_memread_const : forall width n mem addr n1 cl ccl w v,
+  lower_expr width n (KMemRead mem addr) = (n1, (cl, calyx_Const w v, ccl)) -> v = 0.
+Proof. intros. cbn in H. congruence. Qed.
+
 Lemma lower_expr_const_eval : forall width n e n1 cl ccl w v regs env,
   lower_expr width n e = (n1, (cl, calyx_Const w v, ccl)) ->
   eval_expr width regs env e = v.
 Proof.
   intros width n e n1 cl ccl w v regs env H.
-  destruct e as [v0 | n0 | r0 | r0 | o l0 r0' | sz2 l0 r0' | sz e0 | sz e0 | o' e0 | w0]; simpl.
+  destruct e as [v0 | n0 | r0 | r0 | o l0 r0' | sz2 l0 r0' | sz e0 | sz e0 | o' e0 | mem addr | w0]; simpl.
   - assert (Hconst : lower_rhs_at width n (KConst v0) = calyx_Const w v) by (unfold lower_rhs_at; rewrite H; cbn [fst snd]; reflexivity).
     apply (lower_rhs_at_const_inv_spec width n v0 w v) in Hconst. rewrite Hconst. reflexivity.
   - exfalso. apply (lower_expr_var_neq_const width n n0 n1 cl ccl w v). exact H.
@@ -5974,6 +6041,7 @@ Proof.
   - exfalso. apply (lower_expr_pad_neq_const width n sz e0 n1 cl ccl w v). exact H.
   - exfalso. apply (lower_expr_sext_neq_const width n sz e0 n1 cl ccl w v). exact H.
   - exfalso. apply (lower_expr_unop_neq_const width n o' e0 n1 cl ccl w v). exact H.
+  - apply (lower_expr_memread_const width n mem addr n1 cl ccl w v) in H. simpl in H. rewrite <- H. reflexivity.
   - apply (lower_expr_unsup_const width n w0 n1 cl ccl w v) in H. simpl in H. rewrite <- H. reflexivity.
 Qed.
 
@@ -6459,7 +6527,7 @@ Lemma lower_expr_correct : forall (e : k_expr), (forall fuel width n regs env ce
   (forall r, In r (expr_regs e) -> eval_port fuel width regs (fun _ => 0) cells wires (r ++ ".out") = regs r) ->
   eval_rhs (S fuel) width regs (fun _ => 0) cells wires (lower_rhs_at width n e) = eval_expr width regs env e).
 Proof.
-  induction e as [v | v | r | r | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; intros fuel width n regs env cells wires Hinput Hb Hdot Hcells Hus Hcl Hconns Hclvar Hregvar Hev Hreg.
+  induction e as [v | v | r | r | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros fuel width n regs env cells wires Hinput Hb Hdot Hcells Hus Hcl Hconns Hclvar Hregvar Hev Hreg.
   - simpl. reflexivity.
   - simpl. apply (Hev v). simpl. left. reflexivity.
   - simpl. apply (Hreg r). simpl. left. reflexivity.
@@ -7657,6 +7725,7 @@ case f'' as [|f'''].
       (fun r0 Hr => eq_trans (Em_port width regs cells wires (r0 ++ ".out") (Hregvar r0 Hr (S (S f'')) (le_n_S (S 0) (S f'') (le_n_S 0 f'' (Nat.le_0_l f''))))) (Hreg r0 Hr))).
     reflexivity.
   - simpl. reflexivity.
+  - simpl. reflexivity.
 Qed.
 
 Lemma lower_expr_correct_hi : forall fuel width n regs env cells wires e,
@@ -8227,7 +8296,7 @@ Proof. intros. unfold lower_conns_at. rewrite H. cbn [fst snd]. reflexivity. Qed
 Lemma lower_action_counter_ge : forall width n gname a, n <= fst (lower_action width n gname a).
 Proof.
   intros width n gname a. revert width n gname.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros width n gname; cbn [lower_action].
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros width n gname; cbn [lower_action].
   - destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst]. pose proof (lower_expr_counter_ge width n e) as Hge; rewrite Ee in Hge; cbn [fst] in Hge; exact Hge.
   - destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst]. pose proof (lower_expr_counter_ge width n e) as Hge; rewrite Ee in Hge; cbn [fst] in Hge; exact Hge.
   - destruct (lower_action width n (gname ++ "a") a1) as [n1 [[w1 g1] c1]] eqn:Ea1.
@@ -8243,6 +8312,7 @@ Proof.
     exact (Nat.le_trans n n1 n3 Hn1 (Nat.le_trans n1 n2 n3 IHtb IHfb)).
   - cbn [fst]. reflexivity.
   - cbn [fst]. reflexivity.
+  - cbn [fst]. reflexivity.
 Qed.
 
 Definition lower_wires2 (width base : nat) (gname : string) (a : k_action) := fst (fst (snd (lower_action width base gname a))).
@@ -8253,7 +8323,7 @@ Lemma lower_action_wires_dot_left_fresh : forall name width base gname a,
   wire_lookup (name ++ ".left") (lower_wires2 width base gname a) = None.
 Proof.
   intros name width base gname a. revert name width base gname.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros name width base gname Hname Hcat.
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros name width base gname Hname Hcat.
   - unfold lower_wires2. cbn [lower_action]. destruct (lower_expr width base e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd].
     rewrite <- (lower_conns_at_Ee width base e n1 cs rhs ccl Ee). apply (lower_conns_dot_left_fresh name width base e Hname Hcat).
   - unfold lower_wires2. cbn [lower_action]. destruct (lower_expr width base e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd].
@@ -8282,6 +8352,7 @@ Proof.
     specialize (IHfb name width n2 (gname ++ "f") (fun op' m Hm => Hname op' m (Nat.le_trans base n2 m (Nat.le_trans base n1 n2 Hn1 Hn2) Hm)) (fun m Hm => Hcat m (Nat.le_trans base n2 m (Nat.le_trans base n1 n2 Hn1 Hn2) Hm))). unfold lower_wires2 in IHfb. rewrite Hfb in IHfb. cbn [fst snd] in IHfb. rewrite IHfb. reflexivity.
   - reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 Lemma lower_action_wires_dot_right_fresh : forall name width base gname a,
@@ -8290,7 +8361,7 @@ Lemma lower_action_wires_dot_right_fresh : forall name width base gname a,
   wire_lookup (name ++ ".right") (lower_wires2 width base gname a) = None.
 Proof.
   intros name width base gname a. revert name width base gname.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros name width base gname Hname Hcat.
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros name width base gname Hname Hcat.
   - unfold lower_wires2. cbn [lower_action]. destruct (lower_expr width base e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd].
     rewrite <- (lower_conns_at_Ee width base e n1 cs rhs ccl Ee). apply (lower_conns_dot_right_fresh name width base e Hname Hcat).
   - unfold lower_wires2. cbn [lower_action]. destruct (lower_expr width base e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd].
@@ -8319,6 +8390,7 @@ Proof.
     specialize (IHfb name width n2 (gname ++ "f") (fun op' m Hm => Hname op' m (Nat.le_trans base n2 m (Nat.le_trans base n1 n2 Hn1 Hn2) Hm)) (fun m Hm => Hcat m (Nat.le_trans base n2 m (Nat.le_trans base n1 n2 Hn1 Hn2) Hm))). unfold lower_wires2 in IHfb. rewrite Hfb in IHfb. cbn [fst snd] in IHfb. rewrite IHfb. reflexivity.
   - reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 Lemma lower_conns_inv_in_fresh : forall m width base e,
@@ -8326,7 +8398,7 @@ Lemma lower_conns_inv_in_fresh : forall m width base e,
   wire_lookup ("inv" ++ nat_suffix m ++ ".in") (lower_conns_at width base e) = None.
 Proof.
   intros m w base e0 Hm. generalize dependent base. generalize dependent w.
-  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what]; intros w base Hm; simpl in *.
+  induction e0 as [v0 | vv | r0 | r0 | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros w base Hm; simpl in *.
   - reflexivity.
   - reflexivity.
   - reflexivity.
@@ -8381,6 +8453,7 @@ Proof.
       by (intro H; apply (append_inj_l ("inv" ++ nat_suffix base) ("inv" ++ nat_suffix m) ".in") in H; apply (append_inj_r "inv" (nat_suffix base) (nat_suffix m)) in H; apply (nat_suffix_inj base m) in H; lia).
     reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 Lemma cell_prim_inj : forall name1 name2 cells p q,
@@ -8392,7 +8465,7 @@ Lemma lower_action_wires_inv_in_fresh : forall m width base gname a,
   wire_lookup ("inv" ++ nat_suffix m ++ ".in") (lower_wires2 width base gname a) = None.
 Proof.
   intros m width base gname a. revert m width base gname.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros m width base gname Hm Hnf.
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros m width base gname Hm Hnf.
   - unfold lower_wires2. cbn [lower_action]. destruct (lower_expr width base e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd].
     rewrite <- (lower_conns_at_Ee width base e n1 cs rhs ccl Ee). apply (lower_conns_inv_in_fresh m width base e Hm).
   - unfold lower_wires2. cbn [lower_action]. destruct (lower_expr width base e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd].
@@ -8421,6 +8494,7 @@ Proof.
     specialize (IHfb m width n2 (gname ++ "f") (ltac:(lia)) (fun lhs Hl => Hnf lhs (action_names_if_f c tb fb lhs Hl))). unfold lower_wires2 in IHfb. rewrite Hfb in IHfb. cbn [fst snd] in IHfb. setoid_rewrite IHfb. reflexivity.
   - reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 Lemma lower_action_wires_lhs_in_fresh : forall name width base gname a,
@@ -8428,7 +8502,7 @@ Lemma lower_action_wires_lhs_in_fresh : forall name width base gname a,
   wire_lookup (name ++ ".in") (lower_wires2 width base gname a) = None.
 Proof.
   intros name width base gname a. revert name width base gname.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros name width base gname Hnw Hlh.
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros name width base gname Hnw Hlh.
   - unfold lower_wires2. cbn [lower_action]. destruct (lower_expr width base e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd].
     rewrite <- (lower_conns_at_Ee width base e n1 cs rhs ccl Ee). apply (lower_conns_wire_fresh name width base e Hnw (fun m => Hlh (cat_name m))).
   - unfold lower_wires2. cbn [lower_action]. destruct (lower_expr width base e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd].
@@ -8451,6 +8525,7 @@ Proof.
     rewrite <- (lower_conns_at_Ee width base c n1 gcond crhs ccells Ec). rewrite (lower_conns_wire_fresh name width base c Hnw (fun m => Hlh (cat_name m))). simpl.
     specialize (IHtb name width n1 (gname ++ "t") Hnw Hlh). unfold lower_wires2 in IHtb. rewrite Htb in IHtb. cbn [fst snd] in IHtb. setoid_rewrite IHtb. simpl.
     specialize (IHfb name width n2 (gname ++ "f") Hnw Hlh). unfold lower_wires2 in IHfb. rewrite Hfb in IHfb. cbn [fst snd] in IHfb. setoid_rewrite IHfb. reflexivity.
+  - reflexivity.
   - reflexivity.
   - reflexivity.
 Qed.
@@ -8996,7 +9071,7 @@ Lemma lower_rhs_Prh : forall width n n1 a e,
   fst (lower_expr width n e) <= n1 -> a1_rhs_port_any a n1 (rhs_port (lower_rhs_at width n e)).
 Proof.
   intros width n n1 a e Hnbinop Hnunop Hmemv Hmemr_read Hmemr Hdf Hn1. unfold lower_rhs_at. cbn [fst snd].
-  destruct e as [v | vv | r | r | op l r | sz2 l r | sz e | sz e | op e | what]; cbn [lower_expr fst snd rhs_port].
+  destruct e as [v | vv | r | r | op l r | sz2 l r | sz e | sz e | op e | mem addr | what]; cbn [lower_expr fst snd rhs_port].
   - left; left. reflexivity.
   - left; right. right. left. exists vv. split; [reflexivity | split; [apply (Hmemv vv); simpl; left; reflexivity | split; [apply (Hmemr_read vv); simpl; left; reflexivity | split; [apply (Hnbinop vv); simpl; left; reflexivity | apply (Hnunop vv); simpl; left; reflexivity]]]].
   - left; right. right. right. exists r. split; [reflexivity | apply (Hmemr r); simpl; left; reflexivity].
@@ -9017,6 +9092,7 @@ Proof.
     assert (n < n1) as Hnlt. { pose proof (lower_expr_counter_ge width (S n) e) as Hcg1. rewrite Ee in Hcg1. cbn [fst] in Hcg1. cbn [lower_expr] in Hn1. rewrite Ee in Hn1. cbn [fst] in Hn1. lia. }
     exact Hnlt.
   - left; left. reflexivity.
+  - left; left. reflexivity.
 Qed.
 
 Lemma lower_conns_Pd_w : forall width n n1 a e port r,
@@ -9031,7 +9107,7 @@ Lemma lower_conns_Pd_w : forall width n n1 a e port r,
   a1_rhs_port_any a n1 (rhs_port r).
 Proof.
   intros width n n1 a e port r Hnbinop Hnunop Hmemv Hmemvr Hmemr Hdf. revert n n1 a port r Hnbinop Hnunop Hmemv Hmemvr Hmemr Hdf.
-  induction e as [v | vv | rr | rr | op l IHl rr IHrr | sz2 lc IHlc rc IHrc | sz e IHe | sz e IHe | op e IHe | what]; intros n n1 a port r Hnbinop Hnunop Hmemv Hmemvr Hmemr Hdf Hn1 Hw; unfold lower_conns_at; cbn [lower_expr fst snd].
+  induction e as [v | vv | rr | rr | op l IHl rr IHrr | sz2 lc IHlc rc IHrc | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros n n1 a port r Hnbinop Hnunop Hmemv Hmemvr Hmemr Hdf Hn1 Hw; unfold lower_conns_at; cbn [lower_expr fst snd].
   - simpl in Hw. congruence.
   - simpl in Hw. congruence.
   - simpl in Hw. congruence.
@@ -9118,6 +9194,7 @@ Proof.
         rewrite <- (lower_rhs_at_Ee width (S n) e ne cs rhs ccs Ee). apply (lower_rhs_Prh width (S n) n1 a e Hnbinop Hnunop Hmemv Hmemvr Hmemr Hdf). rewrite Ee. cbn [fst]. cbn [lower_expr] in Hn1. rewrite Ee in Hn1. cbn [fst] in Hn1. exact Hn1.
       * cbn [wire_lookup] in Hw. rewrite (String.eqb_sym (("inv" ++ nat_suffix n) ++ ".in") port) in Hw. rewrite E1 in Hw. simpl in Hw. congruence.
   - simpl in Hw. congruence.
+  - simpl in Hw. congruence.
 Qed.
 
 Lemma inv_name_neq_binop : forall m op' m', "inv" ++ nat_suffix m <> binop_name op' ++ nat_suffix m'.
@@ -9175,7 +9252,7 @@ Lemma lower_conns_at_lhs_suffix : forall width base e lhs rhs,
   In (calyx_Conn lhs rhs) (lower_conns_at width base e) ->
   (exists s, lhs = s ++ ".left") \/ (exists s, lhs = s ++ ".right") \/ (exists s, lhs = s ++ ".in").
 Proof.
-  intros width base e. revert base. induction e as [v | vv | rr | rr | op l IHl rr IHrr | sz2 lc IHlc rc IHrc | sz e IHe | sz e IHe | op e IHe | what]; intros base lhs rhs Hin; unfold lower_conns_at; cbn [lower_expr fst snd].
+  intros width base e. revert base. induction e as [v | vv | rr | rr | op l IHl rr IHrr | sz2 lc IHlc rc IHrc | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros base lhs rhs Hin; unfold lower_conns_at; cbn [lower_expr fst snd].
   - simpl in Hin. contradiction.
   - simpl in Hin. contradiction.
   - simpl in Hin. contradiction.
@@ -9226,6 +9303,7 @@ Proof.
       * injection Hin as Hl Hr. subst lhs rhs. right. right. exists ("inv" ++ nat_suffix base). reflexivity.
       * simpl in Hin. contradiction.
   - simpl in Hin. contradiction.
+  - simpl in Hin. contradiction.
 Qed.
 
 
@@ -9233,7 +9311,7 @@ Lemma lower_wires2_lhs_suffix : forall width base gname a lhs rhs,
   In (calyx_Conn lhs rhs) (lower_wires2 width base gname a) ->
   (exists s, lhs = s ++ ".left") \/ (exists s, lhs = s ++ ".right") \/ (exists s, lhs = s ++ ".in").
 Proof.
-  intros width base gname a. revert base gname. induction a as [reg e | lhs0 e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros base gname lhs rhs Hin; unfold lower_wires2; cbn [fst snd].
+  intros width base gname a. revert base gname. induction a as [reg e | lhs0 e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros base gname lhs rhs Hin; unfold lower_wires2; cbn [fst snd].
   - destruct (lower_expr width base e) as [n1 [[cs rrhs] ccs]] eqn:Ee. unfold lower_wires2 in Hin. cbn [lower_action lower_expr fst snd] in Hin. rewrite Ee in Hin. cbn [fst snd] in Hin. eapply lower_conns_at_lhs_suffix. unfold lower_conns_at. rewrite Ee. cbn [fst snd]. exact Hin.
   - destruct (lower_expr width base e) as [n1 [[cs rrhs] ccs]] eqn:Ee. unfold lower_wires2 in Hin. cbn [lower_action lower_expr fst snd] in Hin. rewrite Ee in Hin. cbn [fst snd] in Hin. apply in_app_iff in Hin. destruct Hin as [Hin | Hin].
     + eapply lower_conns_at_lhs_suffix. unfold lower_conns_at. rewrite Ee. cbn [fst snd]. exact Hin.
@@ -9248,13 +9326,14 @@ Proof.
       * apply (IHfb n2 (gname++"f") lhs rhs). unfold lower_wires2. rewrite Hfb. cbn [fst snd]. exact Hin.
   - simpl in Hin. contradiction.
   - simpl in Hin. contradiction.
+  - simpl in Hin. contradiction.
 Qed.
 
 Lemma lower_conns_at_in_inv : forall width base e s rhs,
   In (calyx_Conn (s ++ ".in") rhs) (lower_conns_at width base e) ->
   (exists m, s = "inv" ++ nat_suffix m) \/ (exists m, s = cat_name m).
 Proof.
-  intros width base e. revert base. induction e as [v | vv | rr | rr | op l IHl rr IHrr | sz2 lc IHlc rc IHrc | sz e IHe | sz e IHe | op e IHe | what]; intros base s rhs Hin; unfold lower_conns_at; cbn [lower_expr fst snd].
+  intros width base e. revert base. induction e as [v | vv | rr | rr | op l IHl rr IHrr | sz2 lc IHlc rc IHrc | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros base s rhs Hin; unfold lower_conns_at; cbn [lower_expr fst snd].
   - simpl in Hin. contradiction.
   - simpl in Hin. contradiction.
   - simpl in Hin. contradiction.
@@ -9305,11 +9384,12 @@ Proof.
       * injection Hin as Hl Hr. symmetry in Hl. apply (append_inj_l s ("inv" ++ nat_suffix base) ".in") in Hl. subst s. left. exists base. reflexivity.
       * simpl in Hin. contradiction.
   - simpl in Hin. contradiction.
+  - simpl in Hin. contradiction.
 Qed.
 
 Lemma action_cells_counter_eq : forall width n gname a, fst (action_cells width n a) = fst (lower_action width n gname a).
 Proof.
-  intros width n gname a. revert n gname. induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros n gname; cbn [action_cells lower_action fst snd].
+  intros width n gname a. revert n gname. induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros n gname; cbn [action_cells lower_action fst snd].
   - destruct (lower_expr width n e) as [n1 [[cs rhs] ccs]]. reflexivity.
   - destruct (lower_expr width n e) as [n1 [[cs rhs] ccs]]. reflexivity.
   - destruct (action_cells width n a1) as [n1' c1'] eqn:Ec1. destruct (action_cells width n1' a2) as [n2' c2'] eqn:Ec2.
@@ -9325,13 +9405,14 @@ Proof.
     specialize (IHfb n2' (gname++"f")). rewrite Ecfb in IHfb. rewrite IHtb in IHfb. rewrite Elfb in IHfb. cbn [fst] in IHfb. exact IHfb.
   - reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 Lemma lower_wires2_in_cell : forall width base gname a s rhs,
   In (calyx_Conn (s ++ ".in") rhs) (lower_wires2 width base gname a) ->
   (exists m, s = "inv" ++ nat_suffix m) \/ (exists m, s = cat_name m) \/ In (calyx_Cell s "std_wire" width) (snd (action_cells width base a)).
 Proof.
-  intros width base gname a. revert base gname. induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros base gname s rhs Hin; unfold lower_wires2; cbn [fst snd].
+  intros width base gname a. revert base gname. induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros base gname s rhs Hin; unfold lower_wires2; cbn [fst snd].
   - destruct (lower_expr width base e) as [n1 [[cs rrhs] ccs]] eqn:Ee. unfold lower_wires2 in Hin. cbn [lower_action lower_expr fst snd] in Hin. rewrite Ee in Hin. cbn [fst snd] in Hin. destruct (lower_conns_at_in_inv width base e s rhs ltac:(unfold lower_conns_at; rewrite Ee; cbn [fst snd]; exact Hin)) as [H | H]; [left; exact H | right; left; exact H].
   - destruct (lower_expr width base e) as [n1 [[cs rrhs] ccs]] eqn:Ee. unfold lower_wires2 in Hin. cbn [lower_action lower_expr fst snd] in Hin. rewrite Ee in Hin. cbn [fst snd] in Hin. apply in_app_iff in Hin. destruct Hin as [Hin | Hin].
     + destruct (lower_conns_at_in_inv width base e s rhs ltac:(unfold lower_conns_at; rewrite Ee; cbn [fst snd]; exact Hin)) as [H | H]; [left; exact H | right; left; exact H].
@@ -9360,6 +9441,7 @@ Proof.
       -- right; right. destruct (action_cells width n1 tb) as [n2' cc2] eqn:Ect. destruct (action_cells width n2' fb) as [n3' cc3] eqn:Ecf. cbn [action_cells fst snd]. rewrite Ec, Ect, Ecf. cbn [fst snd]. apply in_app_iff. right. apply in_app_iff. right. assert (n2' = n2) as Hn by (pose proof (action_cells_counter_eq width n1 (gname++"t") tb) as H; rewrite Ect, Htb in H; cbn [fst] in H; exact H). rewrite <- Hn in Hr. rewrite Ecf in Hr. simpl in Hr. exact Hr.
   - simpl in Hin. contradiction.
   - simpl in Hin. contradiction.
+  - simpl in Hin. contradiction.
 Qed.
 
 (* For an inv `.in` connection, `cells_ok` pins down the inv cell prim. *)
@@ -9370,7 +9452,7 @@ Lemma lower_conns_at_in_cells_ok : forall width base e s rhs cells,
   (exists k, s = cat_name k /\ cell_prim s cells = Some "std_pad") \/
   (exists k, s = cat_name k /\ cell_prim s cells = Some "std_signext").
 Proof.
-  intros width base e. revert base. induction e as [v | vv | rr | rr | op l IHl rr IHrr | sz2 lc IHlc rc IHrc | sz e IHe | sz e IHe | op e IHe | what]; intros base s rhs cells Hin Hcok; unfold lower_conns_at; cbn [lower_expr fst snd].
+  intros width base e. revert base. induction e as [v | vv | rr | rr | op l IHl rr IHrr | sz2 lc IHlc rc IHrc | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros base s rhs cells Hin Hcok; unfold lower_conns_at; cbn [lower_expr fst snd].
   - simpl in Hin. contradiction.
   - simpl in Hin. contradiction.
   - simpl in Hin. contradiction.
@@ -9425,6 +9507,7 @@ Proof.
         simpl in Hcok. destruct Hcok as [Hcp _]. left. exact Hcp.
       * simpl in Hin. contradiction.
   - simpl in Hin. contradiction.
+  - simpl in Hin. contradiction.
 Qed.
 
 (* For an inv-named `.in` connection in `lower_wires2`, `action_cells_ok` pins down the
@@ -9438,7 +9521,7 @@ Proof.
   intros width n gname a m cells r Hnu Hcok Hw.
   apply (wire_lookup_some_in (("inv" ++ nat_suffix m) ++ ".in") r (lower_wires2 width n gname a)) in Hw.
   revert n gname m cells r Hnu Hcok Hw.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros n gname m cells r Hnu Hcok Hin; unfold lower_wires2; cbn [action_cells_ok fst snd].
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros n gname m cells r Hnu Hcok Hin; unfold lower_wires2; cbn [action_cells_ok fst snd].
   - (* KWrite reg e *)
     destruct (lower_expr width n e) as [n1 [[cs rrhs] ccs]] eqn:Ee. unfold lower_wires2 in Hin. cbn [lower_action lower_expr fst snd] in Hin. rewrite Ee in Hin. cbn [fst snd] in Hin.
     destruct (lower_conns_at_in_cells_ok width n e ("inv" ++ nat_suffix m) r cells ltac:(unfold lower_conns_at; rewrite Ee; cbn [fst snd]; exact Hin) ltac:(exact Hcok)) as [H | [[k [Hk _]] | [[k [Hk _]] | [k [Hk _]]]]]; [exact H | exfalso; exact (inv_cat_neq m k Hk) | exfalso; exact (inv_cat_neq m k Hk) | exfalso; exact (inv_cat_neq m k Hk)].
@@ -9463,6 +9546,7 @@ Proof.
       * apply (IHfb nt (gname ++ "f") m cells r (fun v Hv => Hnu v (action_names_if_f c tb fb v Hv)) ltac:(simpl in Hcok; destruct Hcok as [_ [_ Hcok_f]]; pose proof (f_equal fst Ec) as Hfc; cbn [fst] in Hfc; rewrite Hfc in Hcok_f; pose proof (f_equal fst Et) as Hft; cbn [fst] in Hft; rewrite Hft in Hcok_f; exact Hcok_f) ltac:(unfold lower_wires2; rewrite Ef; cbn [fst snd]; exact Hin)).
   - (* KSkip *) simpl in Hin. contradiction.
   - (* KUnsupported *) simpl in Hin. contradiction.
+  - (* KUnsupported *) simpl in Hin. contradiction.
 Qed.
 
 Lemma lower_wires2_cat_in_cell_prim : forall width n gname a m cells r,
@@ -9476,7 +9560,7 @@ Proof.
   intros width n gname a m cells r Hncat Hcok Hw.
   apply (wire_lookup_some_in ((cat_name m) ++ ".in") r (lower_wires2 width n gname a)) in Hw.
   revert n gname m cells r Hncat Hcok Hw.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros n gname m cells r Hncat Hcok Hin; unfold lower_wires2; cbn [action_cells_ok fst snd].
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros n gname m cells r Hncat Hcok Hin; unfold lower_wires2; cbn [action_cells_ok fst snd].
   - (* KWrite reg e *)
     destruct (lower_expr width n e) as [n1 [[cs rrhs] ccs]] eqn:Ee. unfold lower_wires2 in Hin. cbn [lower_action lower_expr fst snd] in Hin. rewrite Ee in Hin. cbn [fst snd] in Hin.
     exact (lower_conns_at_in_cells_ok width n e (cat_name m) r cells ltac:(unfold lower_conns_at; rewrite Ee; cbn [fst snd]; exact Hin) ltac:(exact Hcok)).
@@ -9500,6 +9584,7 @@ Proof.
       * apply (IHtb nc (gname ++ "t") m cells r (fun v Hv => Hncat v (action_names_if_t c tb fb v Hv)) ltac:(simpl in Hcok; destruct Hcok as [_ [Hcok_t _]]; pose proof (f_equal fst Ec) as Hf; cbn [fst] in Hf; rewrite Hf in Hcok_t; exact Hcok_t) ltac:(unfold lower_wires2; rewrite Et; cbn [fst snd]; exact Hin)).
       * apply (IHfb nt (gname ++ "f") m cells r (fun v Hv => Hncat v (action_names_if_f c tb fb v Hv)) ltac:(simpl in Hcok; destruct Hcok as [_ [_ Hcok_f]]; pose proof (f_equal fst Ec) as Hfc; cbn [fst] in Hfc; rewrite Hfc in Hcok_f; pose proof (f_equal fst Et) as Hft; cbn [fst] in Hft; rewrite Hft in Hcok_f; exact Hcok_f) ltac:(unfold lower_wires2; rewrite Ef; cbn [fst snd]; exact Hin)).
   - (* KSkip *) simpl in Hin. contradiction.
+  - (* KUnsupported *) simpl in Hin. contradiction.
   - (* KUnsupported *) simpl in Hin. contradiction.
 Qed.
 
@@ -9637,7 +9722,7 @@ Lemma lower_wires_Pd_w : forall width n gname a,
   a1_rhs_port_any a n1 (rhs_port r).
 Proof.
   intros width n gname a Hnbinop Hnunop Hdf. revert n gname Hnbinop Hnunop Hdf.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros n gname Hnbinop Hnunop Hdf n1 port r Hn1 Hw; unfold lower_wires2; cbn [lower_action].
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros n gname Hnbinop Hnunop Hdf n1 port r Hn1 Hw; unfold lower_wires2; cbn [lower_action].
   - destruct (lower_expr width n e) as [ne [[cs rhs] ccl]] eqn:Ee. cbn [fst snd]. unfold lower_wires2 in Hw. cbn [lower_action] in Hw. rewrite Ee in Hw. cbn [fst snd] in Hw. apply (lower_conns_Pd_w width n n1 (KWrite reg e) e port r Hnbinop Hnunop (fun v Hv => Hv) (fun v Hv => expr_vars_in_expr_names e v Hv) (fun r0 Hr0 => Hr0) Hdf ltac:(unfold lower_action in Hn1; rewrite Ee in Hn1; cbn [fst] in Hn1; rewrite (f_equal fst Ee); exact Hn1)). unfold lower_conns_at. rewrite Ee. cbn [fst snd]. exact Hw.
   - destruct (lower_expr width n e) as [ne [[cs rhs] ccl]] eqn:Ee. cbn [fst snd]. unfold lower_wires2 in Hw. cbn [lower_action] in Hw. rewrite Ee in Hw. cbn [fst snd] in Hw.
     set (Hnbe := fun v Hv => Hnbinop v (or_intror Hv)).
@@ -9659,6 +9744,7 @@ Proof.
     + simpl in Hw. rewrite (wire_lookup_app port w1) in Hw. destruct (wire_lookup port w1) as [r2|] eqn:Hw2.
       * injection Hw as Hw'. subst r. enough (a1_rhs_port_any tb n1 (rhs_port r2)) as Hany by (destruct Hany as [Hp | Hinp]; [left; apply (a1_rhs_port_mono_action tb (KIf c tb fb) n1 (rhs_port r2) (action_vars_if_t c tb fb) (read_names_if_t c tb fb) (action_regs_if_t c tb fb)); exact Hp | right; exact Hinp ]). apply (IHtb nc (gname ++ "t") (fun v Hv => Hnbinop v (action_names_if_t c tb fb v Hv)) (fun v Hv => Hnunop v (action_names_if_t c tb fb v Hv)) (fun v Hv => Hdf v (action_names_if_t c tb fb v Hv)) n1 port r2 ltac:(cbn [lower_action] in Hn1; rewrite Ec in Hn1; cbn [fst snd] in Hn1; rewrite Et, Ef in Hn1; cbn [fst snd] in Hn1; rewrite (f_equal fst Et); pose proof (lower_action_counter_ge width nt (gname ++ "f") fb) as Hgef; rewrite Ef in Hgef; cbn [fst] in Hgef; exact (@Nat.le_trans nt nf n1 Hgef Hn1))). unfold lower_wires2. cbn [lower_action]. rewrite Et. cbn [fst snd]. exact Hw2.
       * simpl in Hw. enough (a1_rhs_port_any fb n1 (rhs_port r)) as Hany by (destruct Hany as [Hp | Hinp]; [left; apply (a1_rhs_port_mono_action fb (KIf c tb fb) n1 (rhs_port r) (action_vars_if_f c tb fb) (read_names_if_f c tb fb) (action_regs_if_f c tb fb)); exact Hp | right; exact Hinp ]). apply (IHfb nt (gname ++ "f") (fun v Hv => Hnbinop v (action_names_if_f c tb fb v Hv)) (fun v Hv => Hnunop v (action_names_if_f c tb fb v Hv)) (fun v Hv => Hdf v (action_names_if_f c tb fb v Hv)) n1 port r ltac:(cbn [lower_action] in Hn1; rewrite Ec in Hn1; cbn [fst snd] in Hn1; rewrite Et, Ef in Hn1; cbn [fst snd] in Hn1; rewrite (f_equal fst Ef); exact Hn1)). unfold lower_wires2. cbn [lower_action]. rewrite Ef. cbn [fst snd]. exact Hw.
+  - simpl in Hw. congruence.
   - simpl in Hw. congruence.
   - simpl in Hw. congruence.
 Qed.
@@ -10428,7 +10514,7 @@ Lemma lower_rhs_at_shape : forall width n e rhs,
   rhs = lower_rhs_at width n e ->
   (exists v, rhs = calyx_Sig (v ++ ".out")) \/ (exists w v, rhs = calyx_Const w v) \/ (exists i, rhs = calyx_Sig i /\ is_input_port i = true).
 Proof.
-  intros width n e rhs Hinput H. subst rhs. unfold lower_rhs_at. destruct e as [v | v | r | r | op l r | sz2 l r | sz e | sz e | _op e | what].
+  intros width n e rhs Hinput H. subst rhs. unfold lower_rhs_at. destruct e as [v | v | r | r | op l r | sz2 l r | sz e | sz e | _op e | mem addr | what].
   - right. left. exists width, v. reflexivity.
   - left. exists v. reflexivity.
   - left. exists r. reflexivity.
@@ -10438,6 +10524,7 @@ Proof.
   - destruct (lower_expr width (S n) e) as [n1 [[cs rhs0] ccs]] eqn:Ee. cbn [lower_expr fst snd]. rewrite Ee. cbn [fst snd]. left. exists (cat_name n). reflexivity.
   - destruct (lower_expr width (S n) e) as [n1 [[cs rhs0] ccs]] eqn:Ee. cbn [lower_expr fst snd]. rewrite Ee. cbn [fst snd]. left. exists (cat_name n). reflexivity.
   - destruct (lower_expr width (S n) e) as [n1 [[cs rhs0] ccs]] eqn:Ee. cbn [lower_expr fst snd]. rewrite Ee. cbn [fst snd]. left. exists ("inv" ++ nat_suffix n). reflexivity.
+  - right. left. exists 0, 0. reflexivity.
   - right. left. exists 0, 0. reflexivity.
 Qed.
 
@@ -10599,7 +10686,7 @@ Lemma lower_groups_find_pipe_in_none : forall width n gname a g0 conns,
   In (calyx_Group g0 conns) (lower_groups width n gname a) -> find_pipe_in conns = None.
 Proof.
   intros width n gname a. revert width n gname.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros width n gname g0 conns HIn.
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros width n gname g0 conns HIn.
   - unfold lower_groups in HIn. cbn [lower_action] in HIn.
     set (X := lower_expr width n e) in HIn. destruct X as [n1 [[cs rhs] ccl]] eqn:Ee. subst X. cbn [fst snd] in HIn.
     simpl in HIn. destruct HIn as [H0 | []].
@@ -10628,6 +10715,7 @@ Proof.
       apply (IHfb width n1 (gname ++ "f") g0 conns H2').
   - unfold lower_groups in HIn. cbn [lower_action] in HIn. contradiction.
   - unfold lower_groups in HIn. cbn [lower_action] in HIn. contradiction.
+  - unfold lower_groups in HIn. cbn [lower_action] in HIn. contradiction.
 Qed.
 
 Lemma steps_enables_seq_control : forall g c, steps_enables g (seq_steps c) -> control_enables g c.
@@ -10644,7 +10732,7 @@ Lemma control_enables_lower_control_prefix : forall width n gname a g,
   control_enables g (lower_control width n gname a) -> exists s, g = gname ++ s.
 Proof.
   intros width n gname a. revert width n gname.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | cond tb IHtb fb IHfb | | what]; intros width n gname g Hce.
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | cond tb IHtb fb IHfb | mem addr data | | what]; intros width n gname g Hce.
   - unfold lower_control in Hce. cbn [lower_action] in Hce.
     set (X := lower_expr width n e) in Hce. destruct X as [n1 [[cs rhs] ccl]] eqn:Ee. subst X. cbn [fst snd] in Hce.
     inversion Hce as [steps Hse | | |]; subst.
@@ -10670,13 +10758,14 @@ Proof.
     + assert (Hc2 : control_enables g c2) by exact Ht. assert (Hc2' : control_enables g (lower_control width n1 (gname ++ "f") fb)) by (unfold lower_control; rewrite Ef; cbn [fst snd]; exact Hc2). destruct (IHfb width n1 (gname ++ "f") g Hc2') as [s Hs]. exists ("f" ++ s). rewrite Hs. rewrite append_assoc_str. reflexivity.
   - unfold lower_control in Hce. cbn [lower_action] in Hce. inversion Hce as [steps Hse | | |]; subst. inversion Hse.
   - unfold lower_control in Hce. cbn [lower_action] in Hce. inversion Hce as [steps Hse | | |]; subst. inversion Hse.
+  - unfold lower_control in Hce. cbn [lower_action] in Hce. inversion Hce as [steps Hse | | |]; subst. inversion Hse.
 Qed.
 Lemma lower_groups_group_names_prefix : forall width n gname a n0 conns,
   In (calyx_Group n0 conns) (lower_groups width n gname a) ->
   exists s, n0 = gname ++ s.
 Proof.
   intros width n gname a. revert width n gname.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | cond tb IHtb fb IHfb | | what]; intros width n gname n0 conns HIn.
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | cond tb IHtb fb IHfb | mem addr data | | what]; intros width n gname n0 conns HIn.
   - unfold lower_groups in HIn. cbn [lower_action] in HIn.
     set (X := lower_expr width n e) in HIn. destruct X as [n1 [[cs rhs] ccl]] eqn:Ee. subst X. cbn [fst snd] in HIn.
     simpl in HIn. destruct HIn as [H0 | []]. injection H0 as Hn Hc. subst n0. exists "". rewrite append_nil_r_str. reflexivity.
@@ -10699,6 +10788,7 @@ Proof.
     apply in_app_or in HIn. destruct HIn as [H1 | H2].
     + assert (H1' : In (calyx_Group n0 conns) (lower_groups width nx (gname ++ "t") tb)) by (unfold lower_groups; rewrite Eb; cbn [fst snd]; exact H1). destruct (IHtb width nx (gname ++ "t") n0 conns H1') as [s Hs]; exists ("t" ++ s); rewrite Hs; rewrite append_assoc_str; reflexivity.
     + assert (H2' : In (calyx_Group n0 conns) (lower_groups width n1 (gname ++ "f") fb)) by (unfold lower_groups; rewrite Ef; cbn [fst snd]; exact H2). destruct (IHfb width n1 (gname ++ "f") n0 conns H2') as [s Hs]; exists ("f" ++ s); rewrite Hs; rewrite append_assoc_str; reflexivity.
+  - unfold lower_groups in HIn. cbn [lower_action] in HIn. contradiction.
   - unfold lower_groups in HIn. cbn [lower_action] in HIn. contradiction.
   - unfold lower_groups in HIn. cbn [lower_action] in HIn. contradiction.
 Qed.
@@ -10801,7 +10891,7 @@ Fixpoint sub_actions (a : k_action) : list k_action :=
 
 Lemma in_action_names_assign : forall a lhs e, In (KAssign lhs e) (sub_actions a) -> In lhs (action_names a).
 Proof.
-  induction a as [reg e0 | lhs0 e0 | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; cbn [sub_actions action_names].
+  induction a as [reg e0 | lhs0 e0 | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; cbn [sub_actions action_names].
   - intros lhs e [Heq | []]; inversion Heq.
   - intros lhs e [Heq | []]; injection Heq; intros; subst. cbn. left. reflexivity.
   - intros lhs e [Heq | Hin]; [inversion Heq |]. apply in_app_iff in Hin. destruct Hin as [Hin | Hin].
@@ -10810,13 +10900,14 @@ Proof.
   - intros lhs e [Heq | Hin]; [inversion Heq |]. apply in_app_iff in Hin. destruct Hin as [Hin | Hin].
     + apply in_app_iff. right. apply in_app_iff. left. apply (IHtb lhs e Hin).
     + apply in_app_iff. right. apply in_app_iff. right. apply (IHfb lhs e Hin).
+  - intros lhs e [Heq | []]; inversion Heq.
   - intros lhs e [Heq | []]; inversion Heq.
   - intros lhs e [Heq | []]; inversion Heq.
 Qed.
 
 Lemma in_action_vars_assign : forall a lhs e, In (KAssign lhs e) (sub_actions a) -> In lhs (action_vars a).
 Proof.
-  induction a as [reg e0 | lhs0 e0 | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; cbn [sub_actions action_vars].
+  induction a as [reg e0 | lhs0 e0 | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; cbn [sub_actions action_vars].
   - intros lhs e [Heq | []]; inversion Heq.
   - intros lhs e [Heq | []]; injection Heq; intros; subst. cbn. left. reflexivity.
   - intros lhs e [Heq | Hin]; [inversion Heq |]. apply in_app_iff in Hin. destruct Hin as [Hin | Hin].
@@ -10825,6 +10916,7 @@ Proof.
   - intros lhs e [Heq | Hin]; [inversion Heq |]. apply in_app_iff in Hin. destruct Hin as [Hin | Hin].
     + apply in_app_iff. right. apply in_app_iff. left. apply (IHtb lhs e Hin).
     + apply in_app_iff. right. apply in_app_iff. right. apply (IHfb lhs e Hin).
+  - intros lhs e [Heq | []]; inversion Heq.
   - intros lhs e [Heq | []]; inversion Heq.
   - intros lhs e [Heq | []]; inversion Heq.
 Qed.
@@ -10873,7 +10965,7 @@ Lemma wire_lookup_free_var_in_none : forall v width n gname a,
   wire_lookup (v ++ ".in") (lower_wires2 width n gname a) = None.
 Proof.
   intros v width n gname a Hn Hinv Hcat. revert width n gname.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros width n gname.
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros width n gname.
   - unfold lower_wires2. cbn [lower_action]. destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd]. apply wire_lookup_none. intros l r Hl. apply (lhs_suffix_neq_in l v ltac:(intros s Hle; exact (lower_conns_at_in_fresh width n e v s r Hinv Hcat ltac:(unfold lower_conns_at; rewrite Ee; cbn [fst snd]; rewrite <- Hle; exact Hl)))) . apply (lower_conns_at_lhs_suffix width n e l r ltac:(unfold lower_conns_at; rewrite Ee; cbn [fst snd]; exact Hl)).
   - unfold lower_wires2. cbn [lower_action]. destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd]. apply wire_lookup_none. intros l r Hl. apply in_app_iff in Hl. destruct Hl as [Hl | Hl].
     + apply (lhs_suffix_neq_in l v ltac:(intros s Hle; exact (lower_conns_at_in_fresh width n e v s r Hinv Hcat ltac:(unfold lower_conns_at; rewrite Ee; cbn [fst snd]; rewrite <- Hle; exact Hl)))). apply (lower_conns_at_lhs_suffix width n e l r ltac:(unfold lower_conns_at; rewrite Ee; cbn [fst snd]; exact Hl)).
@@ -10888,6 +10980,7 @@ Proof.
     + apply (wire_lookup_app_none (v ++ ".in") w1 w2).
       * assert (Hw1 : lower_wires2 width n1 (gname ++ "t") tb = w1) by (unfold lower_wires2; cbn [lower_action]; rewrite Et; cbn [fst snd]; reflexivity). rewrite <- Hw1. apply (IHtb (fun lhs' e' Hina' => Hn lhs' e' ltac:(unfold sub_actions; apply in_cons; apply in_or_app; left; exact Hina')) width n1 (gname ++ "t")).
       * assert (Hw2 : lower_wires2 width n2 (gname ++ "f") fb = w2) by (unfold lower_wires2; cbn [lower_action]; rewrite Ef; cbn [fst snd]; reflexivity). rewrite <- Hw2. apply (IHfb (fun lhs' e' Hina' => Hn lhs' e' ltac:(unfold sub_actions; apply in_cons; apply in_or_app; right; exact Hina')) width n2 (gname ++ "f")).
+  - unfold lower_wires2. cbn [lower_action]. apply wire_lookup_none. intros l r Hl. simpl in Hl. contradiction.
   - unfold lower_wires2. cbn [lower_action]. apply wire_lookup_none. intros l r Hl. simpl in Hl. contradiction.
   - unfold lower_wires2. cbn [lower_action]. apply wire_lookup_none. intros l r Hl. simpl in Hl. contradiction.
 Qed.
@@ -11175,7 +11268,7 @@ Lemma lower_rhs_at_out : forall width n e s,
   lower_rhs_at width n e = calyx_Sig s -> s = strip_out s ++ ".out" \/ is_input_port s = true.
 Proof.
   intros width n e s Hinput H. unfold lower_rhs_at in H.
-  induction e as [v | v | r | r | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | what].
+  induction e as [v | v | r | r | op l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what].
   - cbn [lower_expr fst snd] in H. discriminate.
   - left; cbn [lower_expr fst snd] in H. injection H as Hs. subst s. rewrite strip_out_app. reflexivity.
   - left; cbn [lower_expr fst snd] in H. injection H as Hs. subst s. rewrite strip_out_app. reflexivity.
@@ -11185,6 +11278,7 @@ Proof.
   - left; destruct (lower_expr width (S n) e) as [n1' [[cs rhs] ccs]] eqn:Ee. unfold lower_rhs_at in H. cbn [lower_expr] in H. rewrite Ee in H. cbn [fst snd] in H. injection H as Hs. subst s. change ((cat_name n) ++ ".out" = strip_out ((cat_name n) ++ ".out") ++ ".out"). rewrite (strip_out_app (cat_name n)). reflexivity.
   - left; destruct (lower_expr width (S n) e) as [n1' [[cs rhs] ccs]] eqn:Ee. unfold lower_rhs_at in H. cbn [lower_expr] in H. rewrite Ee in H. cbn [fst snd] in H. injection H as Hs. subst s. change ((cat_name n) ++ ".out" = strip_out ((cat_name n) ++ ".out") ++ ".out"). rewrite (strip_out_app (cat_name n)). reflexivity.
   - left; destruct (lower_expr width (S n) e) as [n1' [[cs rhs] ccs]] eqn:Ee. unfold lower_rhs_at in H. cbn [lower_expr] in H. rewrite Ee in H. cbn [fst snd] in H. injection H as Hs. subst s. change (("inv" ++ nat_suffix n) ++ ".out" = strip_out (("inv" ++ nat_suffix n) ++ ".out") ++ ".out"). rewrite (strip_out_app ("inv" ++ nat_suffix n)). reflexivity.
+  - cbn [lower_expr fst snd] in H. discriminate.
   - cbn [lower_expr fst snd] in H. discriminate.
 Qed.
 Lemma a1_rhs_port_cell_some : forall cells port,
@@ -11343,7 +11437,7 @@ Lemma lower_wires2_assign_in_rhs : forall width n gname a,
   a1_rhs_port_any a N (rhs_port r).
 Proof.
   intros width n gname a Hnbinop Hnunop Hdf. revert n gname Hnbinop Hnunop Hdf.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros n gname Hnbinop Hnunop Hdf N x r Hnx Hcat Hn1 Hw.
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros n gname Hnbinop Hnunop Hdf N x r Hnx Hcat Hn1 Hw.
   - destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd]. unfold lower_wires2 in Hw. cbn [lower_action] in Hw. rewrite Ee in Hw. cbn [fst snd] in Hw.
     exfalso. pose proof (wire_lookup_some_in (x ++ ".in") r cs Hw) as Hin.
     pose proof (lower_conns_at_lhs_suffix width n e (x ++ ".in") r ltac:(unfold lower_conns_at; rewrite Ee; cbn [fst snd]; exact Hin)) as Hs.
@@ -11409,12 +11503,13 @@ Proof.
         -- unfold lower_wires2. cbn [lower_action]. rewrite Ef. cbn [fst snd]. exact Hw.
   - simpl in Hw. discriminate.
   - simpl in Hw. discriminate.
+  - simpl in Hw. discriminate.
 Qed.
 Lemma lower_cells_std_wire_fresh_unop : forall width n e,
   (forall v, In v (expr_names e) -> not_unop_name v) ->
   forall s, In (calyx_Cell s "std_wire" width) (lower_cells_at width n e) -> not_unop_name s.
 Proof.
-  intros width n e. revert n. induction e as [vv | v | r | r | op l IHl rr IHrr | sz2 lc IHlc rc IHrc | sz e IHe | sz e IHe | op e IHe | what]; intros n H s Hin; unfold lower_cells_at in Hin; cbn [lower_expr fst snd] in Hin.
+  intros width n e. revert n. induction e as [vv | v | r | r | op l IHl rr IHrr | sz2 lc IHlc rc IHrc | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros n H s Hin; unfold lower_cells_at in Hin; cbn [lower_expr fst snd] in Hin.
   - simpl in Hin. contradiction.
   - simpl in Hin. destruct Hin as [Hin | []]. injection Hin as Hs. subst s. apply (H v). simpl. left. reflexivity.
   - simpl in Hin. contradiction.
@@ -11445,6 +11540,7 @@ Proof.
     cbn [fst snd] in Hin. apply in_app_iff in Hin. destruct Hin as [Hin | Hin].
     + apply (IHe (S n) (fun v Hv => H v Hv) s). unfold lower_cells_at. rewrite Ee. cbn [snd]. exact Hin.
     + simpl in Hin. destruct Hin as [Hin | []]. injection Hin as Hs Hp. subst s. discriminate Hp.
+  - simpl in Hin. destruct Hin as [Hin | []]. injection Hin as Hs Hw. subst s. intro k. symmetry. apply (unop_unsup_neq k "mem_read").
   - simpl in Hin. destruct Hin as [Hin | []]. injection Hin as Hs Hw. subst s. intro k. symmetry. apply (unop_unsup_neq k what).
 Qed.
 
@@ -11452,7 +11548,7 @@ Lemma action_cells_std_wire_fresh_unop : forall width n a,
   (forall v, In v (action_names a) -> not_unop_name v) ->
   forall s, In (calyx_Cell s "std_wire" width) (snd (action_cells width n a)) -> not_unop_name s.
 Proof.
-  intros width n a. revert n. induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros n H s Hin.
+  intros width n a. revert n. induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros n H s Hin.
   - destruct (lower_expr width n e) as [n1 [[cs rhs] cells]] eqn:Ee.
     cbn [action_cells fst snd] in Hin. rewrite Ee in Hin. cbn [fst snd] in Hin.
     apply (lower_cells_std_wire_fresh_unop width n e (fun v Hv => H v Hv) s). unfold lower_cells_at. rewrite Ee. cbn [snd]. exact Hin.
@@ -11475,6 +11571,7 @@ Proof.
       * apply (IHtb nc (fun v Hv => H v (action_names_if_t c tb fb v Hv)) s). rewrite Et. cbn [snd]. exact Hin.
       * apply (IHfb nt (fun v Hv => H v (action_names_if_f c tb fb v Hv)) s). rewrite Ef. cbn [snd]. exact Hin.
   - simpl in Hin. contradiction.
+  - simpl in Hin. contradiction.
   - simpl in Hin. destruct Hin as [Hin | []]. injection Hin as Hs Hw. subst s. intro k. symmetry. apply (unop_unsup_neq k what).
 Qed.
 
@@ -11482,7 +11579,7 @@ Lemma lower_cells_std_wire_fresh_binop : forall width n e,
   (forall v, In v (expr_names e) -> not_binop_name v) ->
   forall s, In (calyx_Cell s "std_wire" width) (lower_cells_at width n e) -> not_binop_name s.
 Proof.
-  intros width n e. revert n. induction e as [vv | v | r | r | op l IHl rr IHrr | sz2 lc IHlc rc IHrc | sz e IHe | sz e IHe | op e IHe | what]; intros n H s Hin; unfold lower_cells_at in Hin; cbn [lower_expr fst snd] in Hin.
+  intros width n e. revert n. induction e as [vv | v | r | r | op l IHl rr IHrr | sz2 lc IHlc rc IHrc | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros n H s Hin; unfold lower_cells_at in Hin; cbn [lower_expr fst snd] in Hin.
   - simpl in Hin. contradiction.
   - simpl in Hin. destruct Hin as [Hin | []]. injection Hin as Hs. subst s. apply (H v). simpl. left. reflexivity.
   - simpl in Hin. contradiction.
@@ -11513,6 +11610,7 @@ Proof.
     cbn [fst snd] in Hin. apply in_app_iff in Hin. destruct Hin as [Hin | Hin].
     + apply (IHe (S n) (fun v Hv => H v Hv) s). unfold lower_cells_at. rewrite Ee. cbn [snd]. exact Hin.
     + simpl in Hin. destruct Hin as [Hin | []]. injection Hin as Hs Hp. subst s. discriminate Hp.
+  - simpl in Hin. destruct Hin as [Hin | []]. injection Hin as Hs Hw. subst s. intros op m. symmetry. apply (binop_unsup_neq op m "mem_read").
   - simpl in Hin. destruct Hin as [Hin | []]. injection Hin as Hs Hw. subst s. intros op m. symmetry. apply (binop_unsup_neq op m what).
 Qed.
 
@@ -11520,7 +11618,7 @@ Lemma action_cells_std_wire_fresh_binop : forall width n a,
   (forall v, In v (action_names a) -> not_binop_name v) ->
   forall s, In (calyx_Cell s "std_wire" width) (snd (action_cells width n a)) -> not_binop_name s.
 Proof.
-  intros width n a. revert n. induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros n H s Hin.
+  intros width n a. revert n. induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros n H s Hin.
   - destruct (lower_expr width n e) as [n1 [[cs rhs] cells]] eqn:Ee.
     cbn [action_cells fst snd] in Hin. rewrite Ee in Hin. cbn [fst snd] in Hin.
     apply (lower_cells_std_wire_fresh_binop width n e (fun v Hv => H v Hv) s). unfold lower_cells_at. rewrite Ee. cbn [snd]. exact Hin.
@@ -11543,13 +11641,14 @@ Proof.
       * apply (IHtb nc (fun v Hv => H v (action_names_if_t c tb fb v Hv)) s). rewrite Et. cbn [snd]. exact Hin.
       * apply (IHfb nt (fun v Hv => H v (action_names_if_f c tb fb v Hv)) s). rewrite Ef. cbn [snd]. exact Hin.
   - simpl in Hin. contradiction.
+  - simpl in Hin. contradiction.
   - simpl in Hin. destruct Hin as [Hin | []]. injection Hin as Hs Hw. subst s. intros op m. symmetry. apply (binop_unsup_neq op m what).
 Qed.
 
 Lemma lower_cells_std_wire_in_names : forall width n e s,
   0 < width -> In (calyx_Cell s "std_wire" width) (lower_cells_at width n e) -> In s (expr_names e).
 Proof.
-  intros width n e s Hgt. revert n. induction e as [vv | v | r | r | op l IHl rr IHrr | sz2 lc IHlc rc IHrc | sz e IHe | sz e IHe | op e IHe | what]; intros n Hin; unfold lower_cells_at in Hin; cbn in Hin.
+  intros width n e s Hgt. revert n. induction e as [vv | v | r | r | op l IHl rr IHrr | sz2 lc IHlc rc IHrc | sz e IHe | sz e IHe | op e IHe | mem addr IHaddr | what]; intros n Hin; unfold lower_cells_at in Hin; cbn in Hin.
   - simpl in Hin. contradiction.
   - simpl in Hin. destruct Hin as [Hin | []]. injection Hin as Hs. subst s. simpl. left. reflexivity.
   - simpl in Hin. contradiction.
@@ -11581,12 +11680,13 @@ Proof.
     + apply (IHe (S n)). unfold lower_cells_at. rewrite Ee. cbn [snd]. exact Hin.
     + simpl in Hin. destruct Hin as [Hin | []]. injection Hin as Hs Hp. subst s. cbn in Hp. discriminate.
   - simpl in Hin. destruct Hin as [Hin | []]. injection Hin as Hs Hw; subst s; simpl; lia.
+  - simpl in Hin. destruct Hin as [Hin | []]. injection Hin as Hs Hw; subst s; simpl; lia.
 Qed.
 
 Lemma in_action_names_std_wire : forall width n a s,
   0 < width -> In (calyx_Cell s "std_wire" width) (snd (action_cells width n a)) -> In s (action_names a).
 Proof.
-  intros width n a s Hgt. revert n. induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros n Hin.
+  intros width n a s Hgt. revert n. induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros n Hin.
   - destruct (lower_expr width n e) as [n1 [[cs rhs] cells]] eqn:Ee.
     cbn [action_cells fst snd] in Hin. rewrite Ee in Hin. cbn [fst snd] in Hin.
     apply (lower_cells_std_wire_in_names width n e s Hgt). unfold lower_cells_at. rewrite Ee. cbn [snd]. exact Hin.
@@ -11608,6 +11708,7 @@ Proof.
     + apply in_app_iff in Hin. destruct Hin as [Hin | Hin].
       * apply action_names_if_t. apply (IHtb nc). rewrite Et. cbn [snd]. exact Hin.
       * apply action_names_if_f. apply (IHfb nt). rewrite Ef. cbn [snd]. exact Hin.
+  - simpl in Hin. contradiction.
   - simpl in Hin. contradiction.
   - simpl in Hin. destruct Hin as [Hin | []]. injection Hin as Hs Hw. subst s. simpl. lia.
 Qed.
@@ -11736,7 +11837,7 @@ Lemma lower_wires2_cat_in_fresh_lt : forall m width n gname a,
   wire_lookup ((cat_name m) ++ ".in") (lower_wires2 width n gname a) = None.
 Proof.
   intros m width n gname a. revert m width n gname.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros m width n gname Hncat Hlt; unfold lower_wires2; cbn [lower_action fst snd].
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros m width n gname Hncat Hlt; unfold lower_wires2; cbn [lower_action fst snd].
   - destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd].
     assert (Hcs : cs = lower_conns_at width n e) by (unfold lower_conns_at; rewrite Ee; cbn [fst snd]; reflexivity).
     rewrite Hcs. apply (lower_conns_cat_in_fresh_lt m width n e Hlt).
@@ -11777,6 +11878,7 @@ Proof.
     cbn [wire_lookup]. rewrite (lower_conns_cat_in_fresh_lt m width n c Hlt). cbn [wire_lookup]. rewrite IHtb. cbn [wire_lookup]. rewrite IHfb. reflexivity.
   - reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 Lemma lower_wires2_cat_in_fresh_ge : forall m width n gname a,
@@ -11785,7 +11887,7 @@ Lemma lower_wires2_cat_in_fresh_ge : forall m width n gname a,
   wire_lookup ((cat_name m) ++ ".in") (lower_wires2 width n gname a) = None.
 Proof.
   intros m width n gname a. revert m width n gname.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros m width n gname Hncat Hge; unfold lower_wires2; cbn [lower_action fst snd].
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros m width n gname Hncat Hge; unfold lower_wires2; cbn [lower_action fst snd].
   - destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd].
     assert (Hcs : cs = lower_conns_at width n e) by (unfold lower_conns_at; rewrite Ee; cbn [fst snd]; reflexivity).
     rewrite Hcs.
@@ -11825,6 +11927,7 @@ Proof.
     specialize (IHtb m width nc (gname++"t") (fun v Hv => Hncat v (action_names_if_t c tb fb v Hv)) Hget). unfold lower_wires2 in IHtb. rewrite Et in IHtb. cbn [fst snd] in IHtb.
     specialize (IHfb m width nt (gname++"f") (fun v Hv => Hncat v (action_names_if_f c tb fb v Hv)) Hgef). unfold lower_wires2 in IHfb. rewrite Ef in IHfb. cbn [fst snd] in IHfb.
     cbn [wire_lookup]. rewrite (lower_conns_cat_in_fresh_ge m width n c Hgec). cbn [wire_lookup]. rewrite IHtb. cbn [wire_lookup]. rewrite IHfb. reflexivity.
+  - reflexivity.
   - reflexivity.
   - reflexivity.
 Qed.
@@ -12504,7 +12607,7 @@ Qed.
 Lemma lower_action_fst_gname_irr : forall width n g1 g2 a, fst (lower_action width n g1 a) = fst (lower_action width n g2 a).
 Proof.
   intros width n g1 g2 a. revert n g1 g2.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros n g1 g2; cbn [lower_action].
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros n g1 g2; cbn [lower_action].
   - destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. reflexivity.
   - destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. reflexivity.
   - destruct (lower_action width n (g1 ++ "a") a1) as [n1 [[w1 g1'] c1]] eqn:Ea1.
@@ -12526,6 +12629,7 @@ Proof.
     exact IHfb.
   - reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 (* action_cells_ok is invariant under the group-name prefix (the prefix only threads
@@ -12533,7 +12637,7 @@ Qed.
 Lemma action_cells_ok_gname_irr : forall width a n g1 g2 cells,
   action_cells_ok width a n g1 cells -> action_cells_ok width a n g2 cells.
 Proof.
-  intros width a. induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros n g1 g2 cells H; simpl in *.
+  intros width a. induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros n g1 g2 cells H; simpl in *.
   - exact H.
   - exact H.
   - destruct H as [H1 H2]. split.
@@ -12546,13 +12650,14 @@ Proof.
       rewrite <- (lower_action_fst_gname_irr width (fst (lower_expr width n c)) (g2 ++ "t") (g1 ++ "t") tb) in Hf. exact Hf.
   - exact H.
   - exact H.
+  - exact H.
 Qed.
 
 (* groups-lift of closed_rhs_a1_ext *)
 Lemma lower_wires2_gname_irr : forall width n g1 g2 a, lower_wires2 width n g1 a = lower_wires2 width n g2 a.
 Proof.
   intros width n g1 g2 a. revert n g1 g2.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros n g1 g2; unfold lower_wires2; cbn [lower_action fst snd].
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros n g1 g2; unfold lower_wires2; cbn [lower_action fst snd].
   - destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. reflexivity.
   - destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. reflexivity.
   - destruct (lower_action width n (g1 ++ "a") a1) as [n1 [[w1 g1'] c1]] eqn:Ea1.
@@ -12576,6 +12681,7 @@ Proof.
     specialize (IHtb nc (g1 ++ "t") (g2 ++ "t")). unfold lower_wires2 in IHtb. rewrite Et, Et2 in IHtb. cbn [fst snd] in IHtb.
     specialize (IHfb nt (g1 ++ "f") (g2 ++ "f")). unfold lower_wires2 in IHfb. rewrite Ef, Ef2 in IHfb. cbn [fst snd] in IHfb.
     cbn [fst snd]. rewrite IHtb, IHfb. reflexivity.
+  - reflexivity.
   - reflexivity.
   - reflexivity.
 Qed.
@@ -12658,7 +12764,7 @@ Lemma lower_groups_find_in_lower_rhs_at : forall width n gname a g conns reg rhs
   exists n' e, rhs = lower_rhs_at width n' e /\ (forall v, In v (expr_names e) -> In v (action_names a)) /\ (forall v, In v (expr_vars e) -> In v (action_vars a)) /\ (forall v, In v (expr_vars e) -> In v (read_names a)) /\ (forall r, In r (expr_regs e) -> In r (action_regs a)) /\ n <= n' /\ fst (lower_expr width n' e) <= fst (lower_action width n gname a).
 Proof.
   intros width n gname a. revert width n gname.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros width n gname g conns reg0 rhs Hin F; unfold lower_groups in Hin; cbn [lower_action] in Hin.
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros width n gname g conns reg0 rhs Hin F; unfold lower_groups in Hin; cbn [lower_action] in Hin.
   - destruct (lower_expr width n e) as [n1 [[cs rhs'] ccl]] eqn:Ee. cbn [fst snd] in Hin.
     simpl in Hin. destruct Hin as [Hin | []].
     injection Hin as Hg Hc. subst g conns.
@@ -12689,6 +12795,7 @@ Proof.
       * unfold lower_groups. rewrite Ef. cbn [fst snd]. exact Hin.
       * exact F.
       * exists n', e. split; [exact Heq | split; [intros v Hv; apply (action_names_if_f c tb fb v (Hmem v Hv)) | split; [intros v Hv; apply (action_vars_if_f c tb fb v (Hmemv v Hv)) | split; [intros v Hv; apply (read_names_if_f c tb fb v (Hmemvr v Hv)) | split; [intros r Hr; apply (action_regs_if_f c tb fb r (Hmemr r Hr)) | split; [pose proof (lower_expr_counter_ge width n c) as Hnc; rewrite (f_equal fst Ec) in Hnc; cbn [fst] in Hnc; pose proof (lower_action_counter_ge width nc (gname ++ "t") tb) as Hnt; rewrite (f_equal fst Et) in Hnt; cbn [fst] in Hnt; exact (@Nat.le_trans n nt n' (@Nat.le_trans n nc nt Hnc Hnt) Hlb) | cbn [lower_action fst snd]; rewrite Ec, Et, Ef; cbn [fst snd]; rewrite (f_equal fst Ef) in Hctr; cbn [fst] in Hctr; exact Hctr]]]]]].
+  - simpl in Hin. contradiction.
   - simpl in Hin. contradiction.
   - simpl in Hin. contradiction.
 Qed.
@@ -12821,7 +12928,7 @@ Lemma lower_conns_dot_left_fresh_ge : forall op m width base e,
   wire_lookup ((binop_name op ++ nat_suffix m) ++ ".left") (lower_conns_at width base e) = None.
 Proof.
   intros op m width base e. revert op m width base.
-  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | what]; intros op m width base Hge; unfold lower_conns_at; cbn [lower_expr fst snd].
+  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | mem addr IHaddr | what]; intros op m width base Hge; unfold lower_conns_at; cbn [lower_expr fst snd].
   - reflexivity.
   - reflexivity.
   - reflexivity.
@@ -12890,6 +12997,7 @@ Proof.
       by (intro H; apply (dot_left_neq_dot_in (binop_name op ++ nat_suffix m) ("inv" ++ nat_suffix base)); symmetry; exact H).
     reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 Lemma lower_conns_dot_right_fresh_ge : forall op m width base e,
@@ -12897,7 +13005,7 @@ Lemma lower_conns_dot_right_fresh_ge : forall op m width base e,
   wire_lookup ((binop_name op ++ nat_suffix m) ++ ".right") (lower_conns_at width base e) = None.
 Proof.
   intros op m width base e. revert op m width base.
-  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | what]; intros op m width base Hge; unfold lower_conns_at; cbn [lower_expr fst snd].
+  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | mem addr IHaddr | what]; intros op m width base Hge; unfold lower_conns_at; cbn [lower_expr fst snd].
   - reflexivity.
   - reflexivity.
   - reflexivity.
@@ -12966,6 +13074,7 @@ Proof.
       by (intro H; apply (dot_right_neq_dot_in (binop_name op ++ nat_suffix m) ("inv" ++ nat_suffix base)); symmetry; exact H).
     reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 Lemma lower_conns_inv_in_fresh_ge : forall m width base e,
@@ -12973,7 +13082,7 @@ Lemma lower_conns_inv_in_fresh_ge : forall m width base e,
   wire_lookup (("inv" ++ nat_suffix m) ++ ".in") (lower_conns_at width base e) = None.
 Proof.
   intros m width base e. revert m width base.
-  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | what]; intros m width base Hge; unfold lower_conns_at; cbn [lower_expr fst snd].
+  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | mem addr IHaddr | what]; intros m width base Hge; unfold lower_conns_at; cbn [lower_expr fst snd].
   - reflexivity.
   - reflexivity.
   - reflexivity.
@@ -13036,6 +13145,7 @@ Proof.
     setoid_rewrite (String_eqb_neq (("inv" ++ nat_suffix base) ++ ".in") (("inv" ++ nat_suffix m) ++ ".in") ltac:(intro H; apply (append_inj_l ("inv" ++ nat_suffix base) ("inv" ++ nat_suffix m) ".in") in H; apply (append_inj_r "inv" (nat_suffix base) (nat_suffix m)) in H; apply (nat_suffix_inj base m) in H; lia)).
     reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 Lemma lower_conns_cat_left_fresh_ge : forall m width base e,
@@ -13043,7 +13153,7 @@ Lemma lower_conns_cat_left_fresh_ge : forall m width base e,
   wire_lookup ((cat_name m) ++ ".left") (lower_conns_at width base e) = None.
 Proof.
   intros m width base e. revert m width base.
-  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | what]; intros m width base Hge; unfold lower_conns_at; cbn [lower_expr fst snd].
+  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | mem addr IHaddr | what]; intros m width base Hge; unfold lower_conns_at; cbn [lower_expr fst snd].
   - reflexivity.
   - reflexivity.
   - reflexivity.
@@ -13112,6 +13222,7 @@ Proof.
       by (intro H; apply (dot_left_neq_dot_in (cat_name m) ("inv" ++ nat_suffix base)); symmetry; exact H).
     reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 Lemma lower_conns_cat_right_fresh_ge : forall m width base e,
@@ -13119,7 +13230,7 @@ Lemma lower_conns_cat_right_fresh_ge : forall m width base e,
   wire_lookup ((cat_name m) ++ ".right") (lower_conns_at width base e) = None.
 Proof.
   intros m width base e. revert m width base.
-  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | what]; intros m width base Hge; unfold lower_conns_at; cbn [lower_expr fst snd].
+  induction e as [v | vv | r | r | op0 l IHl r IHr | sz2 l IHl r IHr | sz e IHe | sz e IHe | op0 e IHe | mem addr IHaddr | what]; intros m width base Hge; unfold lower_conns_at; cbn [lower_expr fst snd].
   - reflexivity.
   - reflexivity.
   - reflexivity.
@@ -13188,6 +13299,7 @@ Proof.
       by (intro H; apply (dot_right_neq_dot_in (cat_name m) ("inv" ++ nat_suffix base)); symmetry; exact H).
     reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 Lemma lower_wires2_op_fresh_left : forall op m width n gname a,
@@ -13195,7 +13307,7 @@ Lemma lower_wires2_op_fresh_left : forall op m width n gname a,
   wire_lookup ((binop_name op ++ nat_suffix m) ++ ".left") (lower_wires2 width n gname a) = None.
 Proof.
   intros op m width n gname a. revert op m width n gname.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros op m width n gname Hge; unfold lower_wires2; cbn [lower_action fst snd].
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros op m width n gname Hge; unfold lower_wires2; cbn [lower_action fst snd].
   - destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd].
     assert (Hcs : cs = lower_conns_at width n e) by (unfold lower_conns_at; rewrite Ee; cbn [fst snd]; reflexivity).
     rewrite Hcs.
@@ -13236,6 +13348,7 @@ Proof.
     rewrite (lower_conns_dot_left_fresh_ge op m width n c Hgec). simpl. rewrite IHtb. simpl. rewrite IHfb. reflexivity.
   - reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 Lemma lower_wires2_op_fresh_right : forall op m width n gname a,
@@ -13243,7 +13356,7 @@ Lemma lower_wires2_op_fresh_right : forall op m width n gname a,
   wire_lookup ((binop_name op ++ nat_suffix m) ++ ".right") (lower_wires2 width n gname a) = None.
 Proof.
   intros op m width n gname a. revert op m width n gname.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros op m width n gname Hge; unfold lower_wires2; cbn [lower_action fst snd].
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros op m width n gname Hge; unfold lower_wires2; cbn [lower_action fst snd].
   - destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd].
     assert (Hcs : cs = lower_conns_at width n e) by (unfold lower_conns_at; rewrite Ee; cbn [fst snd]; reflexivity).
     rewrite Hcs.
@@ -13284,6 +13397,7 @@ Proof.
     rewrite (lower_conns_dot_right_fresh_ge op m width n c Hgec). simpl. rewrite IHtb. simpl. rewrite IHfb. reflexivity.
   - reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 Lemma lower_wires2_cat_fresh_left : forall m width n gname a,
@@ -13291,7 +13405,7 @@ Lemma lower_wires2_cat_fresh_left : forall m width n gname a,
   wire_lookup ((cat_name m) ++ ".left") (lower_wires2 width n gname a) = None.
 Proof.
   intros m width n gname a. revert m width n gname.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros m width n gname Hge; unfold lower_wires2; cbn [lower_action fst snd].
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros m width n gname Hge; unfold lower_wires2; cbn [lower_action fst snd].
   - destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd].
     assert (Hcs : cs = lower_conns_at width n e) by (unfold lower_conns_at; rewrite Ee; cbn [fst snd]; reflexivity).
     rewrite Hcs.
@@ -13332,6 +13446,7 @@ Proof.
     cbn [wire_lookup]. rewrite (lower_conns_cat_left_fresh_ge m width n c Hgec). cbn [wire_lookup]. rewrite IHtb. cbn [wire_lookup]. rewrite IHfb. reflexivity.
   - reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 Lemma lower_wires2_cat_fresh_right : forall m width n gname a,
@@ -13339,7 +13454,7 @@ Lemma lower_wires2_cat_fresh_right : forall m width n gname a,
   wire_lookup ((cat_name m) ++ ".right") (lower_wires2 width n gname a) = None.
 Proof.
   intros m width n gname a. revert m width n gname.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros m width n gname Hge; unfold lower_wires2; cbn [lower_action fst snd].
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros m width n gname Hge; unfold lower_wires2; cbn [lower_action fst snd].
   - destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd].
     assert (Hcs : cs = lower_conns_at width n e) by (unfold lower_conns_at; rewrite Ee; cbn [fst snd]; reflexivity).
     rewrite Hcs.
@@ -13380,6 +13495,7 @@ Proof.
     cbn [wire_lookup]. rewrite (lower_conns_cat_right_fresh_ge m width n c Hgec). cbn [wire_lookup]. rewrite IHtb. cbn [wire_lookup]. rewrite IHfb. reflexivity.
   - reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 Lemma lower_wires2_op_fresh_in : forall m width n gname a,
@@ -13388,7 +13504,7 @@ Lemma lower_wires2_op_fresh_in : forall m width n gname a,
   wire_lookup (("inv" ++ nat_suffix m) ++ ".in") (lower_wires2 width n gname a) = None.
 Proof.
   intros m width n gname a. revert m width n gname.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros m width n gname Hnunop Hge; unfold lower_wires2; cbn [lower_action fst snd].
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros m width n gname Hnunop Hge; unfold lower_wires2; cbn [lower_action fst snd].
   - destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd].
     assert (Hcs : cs = lower_conns_at width n e) by (unfold lower_conns_at; rewrite Ee; cbn [fst snd]; reflexivity).
     rewrite Hcs.
@@ -13429,6 +13545,7 @@ Proof.
     setoid_rewrite (lower_conns_inv_in_fresh_ge m width n c Hgec). simpl. setoid_rewrite IHtb. simpl. setoid_rewrite IHfb. reflexivity.
   - reflexivity.
   - reflexivity.
+  - reflexivity.
 Qed.
 
 
@@ -13460,7 +13577,7 @@ Lemma a2_rhs_port_not_lower : forall width n1 n'' e,
   ~ a1_lower_port n1 (rhs_port (lower_rhs_at width n'' e)).
 Proof.
   intros width n1 n'' e Hle Hnb Hnu Hnc Hinput Hlower. unfold lower_rhs_at in Hlower.
-  destruct e as [v | vv | r | r | op l rr | sz2 l rr | sz e | sz e | op e | what].
+  destruct e as [v | vv | r | r | op l rr | sz2 l rr | sz e | sz e | op e | mem addr | what].
   - cbn [lower_expr fst snd rhs_port] in Hlower. unfold a1_lower_port in Hlower. destruct Hlower as [c [Hps _]]. destruct c; simpl in Hps; discriminate.
   - cbn [lower_expr fst snd rhs_port] in Hlower. unfold a1_lower_port in Hlower. destruct Hlower as [c [Hps Hcell]]. apply (append_inj_l vv c ".out") in Hps. subst c. destruct Hcell as [Hb | [Hi | Hc]].
     * destruct Hb as [op [m [Hm Hc]]]. exact (Hnb vv (or_introl eq_refl) op m Hc).
@@ -13503,6 +13620,7 @@ Proof.
     * destruct Hb as [op' [m [Hm Hc]]]. exfalso. apply (binop_unop_neq op' m n''). symmetry. exact Hc.
     * destruct Hi as [m [Hm Hc]]. apply (append_inj "inv" (nat_suffix n'') (nat_suffix m)) in Hc. apply (nat_suffix_inj n'' m) in Hc. lia.
     * destruct Hc as [m [Hm Hc]]. exact (inv_cat_neq n'' m Hc).
+  - unfold a1_lower_port in Hlower. destruct Hlower as [c [Hps _]]. destruct c; simpl in Hps; discriminate.
   - unfold a1_lower_port in Hlower. destruct Hlower as [c [Hps _]]. destruct c; simpl in Hps; discriminate.
 Qed.
 
@@ -13804,7 +13922,7 @@ Lemma lower_conns_rhs_not_lower : forall width n1 e port r,
   ~ a1_lower_port n1 (rhs_port r).
 Proof.
   intros width n1 e port r Hnbinop Hnunop Hncat Hdf. revert n1 port r Hnbinop Hnunop Hncat Hdf.
-  induction e as [v | vv | k0 | k0 | op0 l IHl r0 IHr | sz2 lc IHlc rc IHrc | sz e IHe | sz e IHe | op1 e0 IHe | what]; intros n1 port r Hnbinop Hnunop Hncat Hdf Hin; unfold lower_conns_at in Hin; cbn [lower_expr fst snd] in Hin.
+  induction e as [v | vv | k0 | k0 | op0 l IHl r0 IHr | sz2 lc IHlc rc IHrc | sz e IHe | sz e IHe | op1 e0 IHe | mem addr IHaddr | what]; intros n1 port r Hnbinop Hnunop Hncat Hdf Hin; unfold lower_conns_at in Hin; cbn [lower_expr fst snd] in Hin.
   - simpl in Hin. contradiction.
   - simpl in Hin. contradiction.
   - simpl in Hin. contradiction.
@@ -13862,6 +13980,7 @@ Proof.
       { apply (a1_lower_port_mono n1 (S n1) (rhs_port r) (Nat.le_succ_diag_r n1) Hn1'). }
     + simpl in Hin. destruct Hin as [Hin | []]. injection Hin as Hp Hr'. subst port r. assert (Hrhs : rhs = lower_rhs_at width (S n1) e0) by (unfold lower_rhs_at; rewrite Ee; cbn [fst snd]; reflexivity). rewrite Hrhs. apply (a2_rhs_port_not_lower width n1 (S n1) e0 (Nat.le_succ_diag_r n1) Hnbinop Hnunop Hncat (dot_free_to_input e0 Hdf)).
   - simpl in Hin. contradiction.
+  - simpl in Hin. contradiction.
 Qed.
 
 Lemma lower_wires2_rhs_not_lower : forall width n1 gname a port r,
@@ -13875,7 +13994,7 @@ Proof.
   intros width n1 gname a port r Hnbinop Hnunop Hncat Hdf Hw.
   pose proof (wire_lookup_some_in port r (lower_wires2 width n1 gname a) Hw) as Hin.
   clear Hw. revert port r Hin. revert n1 gname Hnbinop Hnunop Hncat Hdf.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros n1 gname Hnbinop Hnunop Hncat Hdf port r Hin; unfold lower_wires2 in Hin; cbn [lower_action fst snd] in Hin.
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros n1 gname Hnbinop Hnunop Hncat Hdf port r Hin; unfold lower_wires2 in Hin; cbn [lower_action fst snd] in Hin.
   - destruct (lower_expr width n1 e) as [n1' [[cs rhs] ccl]] eqn:Ee. cbn [fst snd] in Hin.
     apply (lower_conns_rhs_not_lower width n1 e port r Hnbinop Hnunop Hncat Hdf). unfold lower_conns_at. rewrite Ee. cbn [fst snd]. exact Hin.
   - destruct (lower_expr width n1 e) as [n1' [[cs rhs] ccl]] eqn:Ee. cbn [fst snd] in Hin.
@@ -13904,6 +14023,7 @@ Proof.
       * intro Hn1'. apply (IHfb nt (gname++"f") (fun v Hv => Hnbinop v (action_names_if_f c tb fb v Hv)) (fun v Hv => Hnunop v (action_names_if_f c tb fb v Hv)) (fun v Hv => Hncat v (action_names_if_f c tb fb v Hv)) (fun v Hv => Hdf v (action_names_if_f c tb fb v Hv)) port r).
         { unfold lower_wires2. rewrite Ef. cbn [fst snd]. exact Hin. }
         { apply (a1_lower_port_mono n1 nt (rhs_port r) ltac:(pose proof (lower_expr_counter_ge width n1 c) as Hcgc; rewrite Ec in Hcgc; cbn [fst] in Hcgc; pose proof (lower_action_counter_ge width nc (gname++"t") tb) as Hcgt; rewrite Et in Hcgt; cbn [fst] in Hcgt; lia) Hn1'). }
+  - simpl in Hin. contradiction.
   - simpl in Hin. contradiction.
   - simpl in Hin. contradiction.
 Qed.
@@ -14396,7 +14516,7 @@ Lemma lower_groups_closed : forall width a n gname f regs cells,
   groups_closed f width regs cells (lower_wires width n gname a) (lower_groups width n gname a).
 Proof.
   intros width a. revert width.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros width n gname f regs cells Hdot Hnames HnamesW HcatC Hcok Hunop Hwire Hnbinop Hnunop Hncat Hgt Hdf Hdisj Hdisjvr Hnn Hcl.
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros width n gname f regs cells Hdot Hnames HnamesW HcatC Hcok Hunop Hwire Hnbinop Hnunop Hncat Hgt Hdf Hdisj Hdisjvr Hnn Hcl.
   - (* KWrite *) unfold lower_groups, lower_wires. cbn [lower_action].
     set (X := lower_expr width n e) in *. destruct X as [n1 [[cs rhs] ccl]] eqn:Ee. subst X. cbn [fst snd].
     unfold groups_closed. rewrite (find_in_cons_in reg rhs (cons (calyx_Conn (reg ++ ".write_en") (calyx_Const 1 1)) (cons (calyx_Conn (gname ++ "[done]") (calyx_Sig (reg ++ ".done"))) nil))). cbn.
@@ -14530,13 +14650,14 @@ Proof.
 
   - (* KSkip *) unfold lower_groups, lower_wires. cbn [lower_action]. constructor.
   - (* KUnsupported *) unfold lower_groups, lower_wires. cbn [lower_action]. constructor.
+  - (* KUnsupported *) unfold lower_groups, lower_wires. cbn [lower_action]. constructor.
 Qed.
 
 Lemma conds_of_lower_control_lower_rhs_at : forall width a n gname cond,
   In cond (conds_of (lower_control width n gname a)) ->
   exists n' e, cond = lower_rhs_at width n' e /\ (forall v, In v (expr_names e) -> In v (action_names a)) /\ (forall v, In v (expr_vars e) -> In v (action_vars a)) /\ (forall v, In v (expr_vars e) -> In v (read_names a)) /\ (forall r, In r (expr_regs e) -> In r (action_regs a)) /\ n <= n' /\ fst (lower_expr width n' e) <= fst (lower_action width n gname a).
 Proof.
-  intros width a. induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros n gname cond Hc.
+  intros width a. induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros n gname cond Hc.
   - unfold lower_control in Hc. cbn [lower_action] in Hc. set (X := lower_expr width n e) in Hc. destruct X as [n1 [[cs rhs] ccl]] eqn:Ee. subst X. cbn [conds_of flat_map] in Hc. exfalso; exact Hc.
   - unfold lower_control in Hc. cbn [lower_action] in Hc. set (X := lower_expr width n e) in Hc. destruct X as [n1 [[cs rhs] ccl]] eqn:Ee. subst X. cbn [conds_of flat_map] in Hc. exfalso; exact Hc.
   - unfold lower_control in Hc. cbn [lower_action] in Hc. set (Y := lower_action width n (gname ++ "a") a1) in Hc. destruct Y as [n1 [[w1 g1] c1]] eqn:Ea1. subst Y. set (Z := lower_action width n1 (gname ++ "b") a2) in Hc. destruct Z as [n2 [[w2 g2] c2]] eqn:Ea2. subst Z. cbn [conds_of fst snd flat_map seq_steps] in Hc. rewrite (flat_map_app conds_of (seq_steps c1) (seq_steps c2)) in Hc. apply in_app_or in Hc. destruct Hc as [Hc | Hc].
@@ -14547,6 +14668,7 @@ Proof.
     + apply in_app_or in Hc. destruct Hc as [Hc | Hc].
       * assert (Hct : lower_control width nc (gname ++ "t") tb = c1) by (unfold lower_control; cbn [lower_action]; rewrite Et; reflexivity). rewrite <- Hct in Hc. destruct (IHtb nc (gname ++ "t") cond Hc) as [n' [e [Heq [Hmem [Hmemv [Hmemvr [Hmemr [Hlb Hctr]]]]]]]]. exists n', e. split; [exact Heq | split; [intros v Hv; apply (action_names_if_t c tb fb v (Hmem v Hv)) | split; [intros v Hv; apply (action_vars_if_t c tb fb v (Hmemv v Hv)) | split; [intros v Hv; apply (read_names_if_t c tb fb v (Hmemvr v Hv)) | split; [intros r Hr; apply (action_regs_if_t c tb fb r (Hmemr r Hr)) | split; [pose proof (lower_expr_counter_ge width n c) as Hnc; rewrite (f_equal fst Ec) in Hnc; cbn [fst] in Hnc; exact (@Nat.le_trans n nc n' Hnc Hlb) | cbn [lower_action fst snd]; rewrite Ec, Et, Ef; cbn [fst]; rewrite (f_equal fst Et) in Hctr; cbn [fst] in Hctr; pose proof (lower_action_counter_ge width nt (gname ++ "f") fb) as Hf2; rewrite (f_equal fst Ef) in Hf2; cbn [fst] in Hf2; exact (@Nat.le_trans (fst (lower_expr width n' e)) nt nf Hctr Hf2)]]]]]].
       * assert (Hcf : lower_control width nt (gname ++ "f") fb = c2) by (unfold lower_control; cbn [lower_action]; rewrite Ef; reflexivity). rewrite <- Hcf in Hc. destruct (IHfb nt (gname ++ "f") cond Hc) as [n' [e [Heq [Hmem [Hmemv [Hmemvr [Hmemr [Hlb Hctr]]]]]]]]. exists n', e. split; [exact Heq | split; [intros v Hv; apply (action_names_if_f c tb fb v (Hmem v Hv)) | split; [intros v Hv; apply (action_vars_if_f c tb fb v (Hmemv v Hv)) | split; [intros v Hv; apply (read_names_if_f c tb fb v (Hmemvr v Hv)) | split; [intros r Hr; apply (action_regs_if_f c tb fb r (Hmemr r Hr)) | split; [pose proof (lower_expr_counter_ge width n c) as Hnc; rewrite (f_equal fst Ec) in Hnc; cbn [fst] in Hnc; pose proof (lower_action_counter_ge width nc (gname ++ "t") tb) as Hnt; rewrite (f_equal fst Et) in Hnt; cbn [fst] in Hnt; exact (@Nat.le_trans n nt n' (@Nat.le_trans n nc nt Hnc Hnt) Hlb) | cbn [lower_action fst snd]; rewrite Ec, Et, Ef; cbn [fst snd]; rewrite (f_equal fst Ef) in Hctr; cbn [fst] in Hctr; exact Hctr]]]]]].
+  - unfold lower_control in Hc. cbn [conds_of flat_map] in Hc. exfalso; exact Hc.
   - unfold lower_control in Hc. cbn [conds_of flat_map] in Hc. exfalso; exact Hc.
   - unfold lower_control in Hc. cbn [conds_of flat_map] in Hc. exfalso; exact Hc.
 Qed.
@@ -14571,7 +14693,7 @@ Lemma lower_control_conds_closed : forall width a n gname f regs cells,
   forall cond, In cond (conds_of (lower_control width n gname a)) -> closed_rhs f width regs cells (lower_wires width n gname a) cond.
 Proof.
   intros width a. revert width.
-  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros width n gname f regs cells Hdot Hnames HnamesW HcatC Hcok Hunop Hwire Hnbinop Hnunop Hncat Hgt Hdf Hdisj Hdisjvr Hnn Hcl.
+  induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros width n gname f regs cells Hdot Hnames HnamesW HcatC Hcok Hunop Hwire Hnbinop Hnunop Hncat Hgt Hdf Hdisj Hdisjvr Hnn Hcl.
   - unfold lower_control in *. cbn [lower_action] in *. set (X := lower_expr width n e) in *. destruct X as [n1 [[cs rhs] ccl]] eqn:Ee. subst X. cbn [conds_of flat_map] in *. intros cond Hc. exfalso; exact Hc.
   - unfold lower_control in *. cbn [lower_action] in *. set (X := lower_expr width n e) in *. destruct X as [n1 [[cs rhs] ccl]] eqn:Ee. subst X. cbn [conds_of flat_map] in *. intros cond Hc. exfalso; exact Hc.
   - set (Y := lower_action width n (gname ++ "a") a1) in *. destruct Y as [n1 [[w1 g1] c1]] eqn:Ea1. subst Y. cbn [fst snd].
@@ -14687,6 +14809,7 @@ Proof.
         apply (proj1 (closed_rhs_a1_ext_two_sided f width regs cells fb nt (gname ++ "f") (gcond ++ w1)%list nf Hdot Hnames HnamesW HcatC ltac:(pose proof (f_equal fst Ec) as Hfst_cokf; cbn [fst] in Hfst_cokf; rewrite Hfst_cokf in Hcok_f; pose proof (f_equal fst Et) as Hfst_cokf2; cbn [fst] in Hfst_cokf2; rewrite Hfst_cokf2 in Hcok_f; exact Hcok_f) Hunop Hwire_f Hnbf Hnuf Hncatf Hdf_f ltac:(pose proof (f_equal fst Ef) as Hff; cbn [fst] in Hff; rewrite Hff; reflexivity) ltac:(intros p Hp Hnl; rewrite Hgcw1; apply (a1_rhs_port_lower_wires2_none width n gname (KIf c tb KSkip) fb nf p Hp)) ltac:(intros p Hq; rewrite Hgcw1; apply (a2_conn_port_fresh width n gname (KIf c tb KSkip) fb nf Hgt Hnb_skip Hnu_skip Hdf_skip Hnn_skip Hncat_skip (fun v Hv => Hncatf v (read_names_in_action_names fb v Hv)) (fun v lhs0 e0 Hv Hin => Hdisj v lhs0 e0 (read_names_if_f c tb fb v Hv) (sub_actions_in_if_l c tb fb (KAssign lhs0 e0) (in_KAssign_KIf_KSkip_lt c tb lhs0 e0 Hin))) p); cbn [lower_action fst snd]; rewrite Ec, Et; cbn [fst snd]; exact Hq) Hdisjvr_f Hnn_f) cond Prh5 IHfb).
   - unfold lower_control in *. cbn [conds_of flat_map] in *. intros cond Hc. exfalso; exact Hc.
   - unfold lower_control in *. cbn [conds_of flat_map] in *. intros cond Hc. exfalso; exact Hc.
+  - unfold lower_control in *. cbn [conds_of flat_map] in *. intros cond Hc. exfalso; exact Hc.
 Qed.
 
 Lemma lower_control_closed_depth2 : forall width a n gname f regs cells,
@@ -14733,7 +14856,7 @@ Lemma lower_groups_closed_full : forall width a n gname f regs cells w,
   (forall g conns reg rhs, In (calyx_Group g conns) (lower_groups width n gname a) -> find_in conns = Some (reg, rhs) -> closed_rhs f width regs cells w rhs) ->
   groups_closed f width regs cells w (lower_groups width n gname a).
 Proof.
-  intros width a. revert width. induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | | what]; intros width n gname f regs cells w Hcl; unfold lower_groups; cbn [lower_action fst snd].
+  intros width a. revert width. induction a as [reg e | lhs e | a1 IHa1 a2 IHa2 | c tb IHtb fb IHfb | mem addr data | | what]; intros width n gname f regs cells w Hcl; unfold lower_groups; cbn [lower_action fst snd].
   - (* KWrite *) destruct (lower_expr width n e) as [n1 [[cs rhs] ccl]] eqn:Ee. cbn [fst snd].
     unfold groups_closed. rewrite (find_in_cons_in reg rhs (cons (calyx_Conn (reg ++ ".write_en") (calyx_Const 1 1)) (cons (calyx_Conn (gname ++ "[done]") (calyx_Sig (reg ++ ".done"))) nil))). cbn.
     split; [| constructor].
@@ -14767,6 +14890,7 @@ Proof.
       { intros g conns reg0 rhs0 Hin2 Hf. apply (Hcl g conns reg0 rhs0); [rewrite Hgif; apply in_app_iff; right; exact Hin2 | exact Hf]. }
       assert (Hg2 : lower_groups width nt (gname ++ "f") fb = g2) by (unfold lower_groups; cbn [lower_action]; rewrite Ef; reflexivity). rewrite <- Hg2. rewrite <- Hg2 in Hcl2. apply (IHfb width nt (gname ++ "f") f regs cells w Hcl2).
   - (* KSkip *) constructor.
+  - (* KUnsupported *) constructor.
   - (* KUnsupported *) constructor.
 Qed.
 

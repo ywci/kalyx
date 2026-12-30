@@ -69,6 +69,8 @@ Proof.
     apply Forall_app; split.
     + specialize (IHa1 n1 (String.append gname "t")); rewrite H1 in IHa1; simpl in IHa1; exact IHa1.
     + specialize (IHa2 n2 (String.append gname "f")); rewrite H2 in IHa2; simpl in IHa2; exact IHa2.
+  - (* KMemWrite *)
+    constructor.
   - (* KSkip *)
     constructor.
   - (* KUnsupported *)
@@ -106,6 +108,8 @@ Proof.
     intros HIn. apply in_app_iff in HIn. destruct HIn as [HIn1 | HIn2].
     + apply in_app_iff; left. apply IHa1; exact HIn1.
     + apply in_app_iff; right. apply IHa2; exact HIn2.
+  - (* KMemWrite *)
+    simpl. intros H; inversion H.
   - (* KSkip *)
     simpl. intros H; inversion H.
   - (* KUnsupported *)
