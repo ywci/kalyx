@@ -638,130 +638,137 @@ with eval_port_mem (fuel : nat) (width : nat) (regs : string -> nat) (mems : str
   | 0 => 0
   | S f =>
       if is_input_port port then regs port else
-      let base := match strip_suffix ".read_data" port with
-                  | Some b => b
-                  | None => strip_out port
-                  end in
-      match cell_prim base cells with
-      | Some prim =>
-          if String.eqb prim "std_reg" then regs base
-          else if String.eqb prim "std_mult_pipe" then pipe_regs (String.append base "._internal_2")
-          else if String.eqb prim "std_mem_d1" then
-            match wire_lookup (String.append base ".addr0") wires with
-            | Some raddr => mems base (eval_rhs_mem f width regs mems pipe_regs cells wires raddr)
-            | None => mems base 0
-            end
-          else if String.eqb prim "std_cat" then
-            Nat.modulo (Nat.shiftl (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
-                                   (cat_sz2 (cell_widths base cells))
-                        + eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
-                       (Nat.pow 2 width)
-          else if String.eqb prim "std_slice" then
-            match wire_lookup (String.append base ".in") wires with
-            | Some r => Nat.modulo (eval_rhs_mem f width regs mems pipe_regs cells wires r) (Nat.pow 2 (slice_ow (cell_widths base cells)))
-            | None => 0
-            end
-          else if String.eqb prim "std_pad" then
-            match wire_lookup (String.append base ".in") wires with
-            | Some r => eval_rhs_mem f width regs mems pipe_regs cells wires r
-            | None => 0
-            end
-          else if String.eqb prim "std_signext" then
-            match wire_lookup (String.append base ".in") wires with
-            | Some r => signext_value (sext_iw (cell_widths base cells)) width (eval_rhs_mem f width regs mems pipe_regs cells wires r)
-            | None => 0
-            end
-          else if String.eqb prim "std_add" then
-            Nat.modulo (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left")
-                        + eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
-                       (Nat.pow 2 width)
-          else if String.eqb prim "std_sub" then
-            Nat.modulo (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left")
-                        + Nat.pow 2 width
-                        - eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
-                       (Nat.pow 2 width)
-          else if String.eqb prim "std_and" then
-            Nat.land (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
-                     (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
-          else if String.eqb prim "std_or" then
-            Nat.lor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
-                    (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
-          else if String.eqb prim "std_xor" then
-            Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
-                     (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
-          else if String.eqb prim "std_eq" then
-            if Nat.eqb (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
-                       (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
-            then 1 else 0
-          else if String.eqb prim "std_lsh" then
-            Nat.modulo (Nat.shiftl (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
-                                   (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right")))
-                       (Nat.pow 2 width)
-          else if String.eqb prim "std_rsh" then
-            Nat.shiftr (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
-                       (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
-          else if String.eqb prim "std_lt" then
-            if Nat.ltb (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
-                       (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
-            then 1 else 0
-          else if String.eqb prim "std_le" then
-            if Nat.leb (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
-                       (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
-            then 1 else 0
-          else if String.eqb prim "std_gt" then
-            if Nat.ltb (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
-                       (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
-            then 1 else 0
-          else if String.eqb prim "std_ge" then
-            if Nat.leb (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
-                       (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
-            then 1 else 0
-          else if String.eqb prim "std_neq" then
-            if Nat.eqb (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
-                       (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
-            then 0 else 1
-          else if String.eqb prim "std_slt" then
-            if Nat.ltb (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left")) (Nat.pow 2 (width - 1)))
-                       (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right")) (Nat.pow 2 (width - 1)))
-            then 1 else 0
-          else if String.eqb prim "std_sle" then
-            if Nat.leb (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left")) (Nat.pow 2 (width - 1)))
-                       (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right")) (Nat.pow 2 (width - 1)))
-            then 1 else 0
-          else if String.eqb prim "std_sgt" then
-            if Nat.ltb (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right")) (Nat.pow 2 (width - 1)))
-                       (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left")) (Nat.pow 2 (width - 1)))
-            then 1 else 0
-          else if String.eqb prim "std_sge" then
-            if Nat.leb (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right")) (Nat.pow 2 (width - 1)))
-                       (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left")) (Nat.pow 2 (width - 1)))
-            then 1 else 0
-          else if String.eqb prim "std_srsh" then
-            asr_value width
-              (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
-              (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
-          else if String.eqb prim "std_not" then
-            match wire_lookup (String.append base ".in") wires with
-            | Some r => (Nat.pow 2 width - 1) - eval_rhs_mem f width regs mems pipe_regs cells wires r
-            | None => (Nat.pow 2 width - 1)
-            end
-          else if String.eqb prim "std_wire" then
-            match wire_lookup (String.append base ".in") wires with
-            | Some r => eval_rhs_mem f width regs mems pipe_regs cells wires r
-            | None => 0
-            end
-          else 0
+      match strip_suffix ".read_data" port with
+      | Some base =>
+          match cell_prim base cells with
+          | Some prim =>
+              if String.eqb prim "std_mem_d1" then
+                match wire_lookup (String.append base ".addr0") wires with
+                | Some raddr => mems base (eval_rhs_mem f width regs mems pipe_regs cells wires raddr)
+                | None => mems base 0
+                end
+              else 0
+          | None => 0
+          end
       | None =>
-          match wire_lookup port wires with
-          | Some r => eval_rhs_mem f width regs mems pipe_regs cells wires r
+          let base := strip_out port in
+          match cell_prim base cells with
+          | Some prim =>
+              if String.eqb prim "std_reg" then regs base
+              else if String.eqb prim "std_mult_pipe" then pipe_regs (String.append base "._internal_2")
+              else if String.eqb prim "std_cat" then
+                Nat.modulo (Nat.shiftl (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                                       (cat_sz2 (cell_widths base cells))
+                            + eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+                           (Nat.pow 2 width)
+              else if String.eqb prim "std_slice" then
+                match wire_lookup (String.append base ".in") wires with
+                | Some r => Nat.modulo (eval_rhs_mem f width regs mems pipe_regs cells wires r) (Nat.pow 2 (slice_ow (cell_widths base cells)))
+                | None => 0
+                end
+              else if String.eqb prim "std_pad" then
+                match wire_lookup (String.append base ".in") wires with
+                | Some r => eval_rhs_mem f width regs mems pipe_regs cells wires r
+                | None => 0
+                end
+              else if String.eqb prim "std_signext" then
+                match wire_lookup (String.append base ".in") wires with
+                | Some r => signext_value (sext_iw (cell_widths base cells)) width (eval_rhs_mem f width regs mems pipe_regs cells wires r)
+                | None => 0
+                end
+              else if String.eqb prim "std_add" then
+                Nat.modulo (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left")
+                            + eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+                           (Nat.pow 2 width)
+              else if String.eqb prim "std_sub" then
+                Nat.modulo (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left")
+                            + Nat.pow 2 width
+                            - eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+                           (Nat.pow 2 width)
+              else if String.eqb prim "std_and" then
+                Nat.land (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                         (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+              else if String.eqb prim "std_or" then
+                Nat.lor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                        (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+              else if String.eqb prim "std_xor" then
+                Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                         (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+              else if String.eqb prim "std_eq" then
+                if Nat.eqb (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                           (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+                then 1 else 0
+              else if String.eqb prim "std_lsh" then
+                Nat.modulo (Nat.shiftl (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                                       (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right")))
+                           (Nat.pow 2 width)
+              else if String.eqb prim "std_rsh" then
+                Nat.shiftr (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                           (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+              else if String.eqb prim "std_lt" then
+                if Nat.ltb (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                           (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+                then 1 else 0
+              else if String.eqb prim "std_le" then
+                if Nat.leb (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                           (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+                then 1 else 0
+              else if String.eqb prim "std_gt" then
+                if Nat.ltb (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+                           (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                then 1 else 0
+              else if String.eqb prim "std_ge" then
+                if Nat.leb (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+                           (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                then 1 else 0
+              else if String.eqb prim "std_neq" then
+                if Nat.eqb (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                           (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+                then 0 else 1
+              else if String.eqb prim "std_slt" then
+                if Nat.ltb (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left")) (Nat.pow 2 (width - 1)))
+                           (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right")) (Nat.pow 2 (width - 1)))
+                then 1 else 0
+              else if String.eqb prim "std_sle" then
+                if Nat.leb (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left")) (Nat.pow 2 (width - 1)))
+                           (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right")) (Nat.pow 2 (width - 1)))
+                then 1 else 0
+              else if String.eqb prim "std_sgt" then
+                if Nat.ltb (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right")) (Nat.pow 2 (width - 1)))
+                           (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left")) (Nat.pow 2 (width - 1)))
+                then 1 else 0
+              else if String.eqb prim "std_sge" then
+                if Nat.leb (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right")) (Nat.pow 2 (width - 1)))
+                           (Nat.lxor (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left")) (Nat.pow 2 (width - 1)))
+                then 1 else 0
+              else if String.eqb prim "std_srsh" then
+                asr_value width
+                  (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".left"))
+                  (eval_port_mem f width regs mems pipe_regs cells wires (String.append base ".right"))
+              else if String.eqb prim "std_not" then
+                match wire_lookup (String.append base ".in") wires with
+                | Some r => (Nat.pow 2 width - 1) - eval_rhs_mem f width regs mems pipe_regs cells wires r
+                | None => (Nat.pow 2 width - 1)
+                end
+              else if String.eqb prim "std_wire" then
+                match wire_lookup (String.append base ".in") wires with
+                | Some r => eval_rhs_mem f width regs mems pipe_regs cells wires r
+                | None => 0
+                end
+              else 0
           | None =>
-              match wire_lookup (String.append base ".in") wires with
+              match wire_lookup port wires with
               | Some r => eval_rhs_mem f width regs mems pipe_regs cells wires r
-              | None => 0
+              | None =>
+                  match wire_lookup (String.append base ".in") wires with
+                  | Some r => eval_rhs_mem f width regs mems pipe_regs cells wires r
+                  | None => 0
+                  end
               end
           end
       end
   end.
+
 
 Fixpoint group_r_in_mem (fuel : nat) (width : nat) (regs : string -> nat) (mems : string -> nat -> nat) (pipe_regs : string -> nat) (cells : list calyx_cell) (wires : list calyx_connection)
     (groups : list calyx_group) (gname : string) : option (string * nat) :=
